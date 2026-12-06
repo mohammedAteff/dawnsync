@@ -8,5 +8,5 @@
             <p><a class="button primary" href="https://t.me/{{ $name }}?start={{ $code }}" target="_blank" rel="noopener noreferrer">Open {{ '@'.$name }} in Telegram</a></p>
         @endif
         <p data-telegram-link-wait role="status">Waiting for you to press Start in Telegram…</p>
-        <div class="actions"><a href="/settings#telegram">Return to Settings to confirm the chat</a></div>
+        <div class="actions"><a class="button primary" href="/settings#telegram">Return to Settings to confirm the chat</a></div>
 </section>@endsection

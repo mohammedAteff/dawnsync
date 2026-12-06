@@ -43,16 +43,17 @@
                         <li>{{ $error }}</li>
                     @endforeach
                 </ul>
-                @if($errors->has('accounts'))<a href="/accounts">Review accounts</a>@endif
+                @if($errors->has('accounts'))<div class="actions"><a class="button primary" href="/accounts">Review accounts</a></div>@endif
             </div>
         @endif
         @yield('content')
     </main>
-    @auth<footer><a href="/help">Help & privacy</a>
+    @auth<footer>
+            <a class="button primary" href="/help">Help & privacy</a>
             @if (auth()->user()->admin)
-                <a href="/admin">Administration</a>
+                <a class="button primary" href="/admin">Administration</a>
             @endif
-            <form action="/logout" method="post">@csrf<button class="link">Sign out</button></form>
+            <form action="/logout" method="post">@csrf<button class="primary">Sign out</button></form>
     </footer>@endauth
 </body>
 

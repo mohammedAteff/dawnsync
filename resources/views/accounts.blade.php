@@ -20,7 +20,7 @@
                         @if($a->paused) · Paused @endif</p>
                 </div>
                 @if ($a->id !== $account?->id)
-                    <a href="/accounts?account={{ $a->id }}">Select account</a>
+                    <a class="button primary" href="/accounts?account={{ $a->id }}">Select account</a>
                 @elseif ($accounts->count() > 1)
                     <span class="badge">Selected</span>
                 @endif
@@ -71,7 +71,8 @@
                     <form method="post"
                         action="/accounts/{{ $a->id }}/{{ $a->paused ? 'resume' : 'pause' }}">
                         @csrf<button>{{ $a->paused ? 'Resume account' : 'Pause account and its schedules' }}</button>
-                    </form><a href="/scheduler?account={{ $a->id }}">Plan warm-up</a>
+                    </form>
+                    <a class="button primary" href="/scheduler?account={{ $a->id }}">Plan warm-up</a>
                 </div>
                 <details>
                     <summary>Delete account and its history</summary>

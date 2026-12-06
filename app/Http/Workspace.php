@@ -1,5 +1,6 @@
 <?php
 namespace App\Http;
+use App\Domains\Notifications\Telegram;
 use App\Models\User;
 use App\Scheduling\Planner;
 use App\Scheduling\Tick;
@@ -51,7 +52,8 @@ final class Workspace
         }
         $delivery=$binding && $latest ? DB::table('outbox')->where('binding_id',$binding->id)
             ->whereIn('event_key',['job-'.$latest->id,'codex-'.$latest->id])->first():null;
-        $installation=$page==='settings' ? DB::table('telegram_installation')->first(['manager_id','username','transport']) : null;
+        $installation=in_array($page,['dashboard','settings'],true) && Telegram::webhookUrl()
+            ? DB::table('telegram_installation')->firstOrFail(['manager_id','username','transport']) : null;
         return view($page,compact('u','accounts','account','schedules','schedule','schedulePages','next','pending','usage','binding','state','latest','history','receipt','filter','delivery','installation'));
     }
     public function account(Request $r)

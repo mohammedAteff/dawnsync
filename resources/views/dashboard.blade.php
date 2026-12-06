@@ -1,8 +1,7 @@
 @extends('layout')
 @section('title', 'Dashboard')
 @section('content')
-    <h1>
-        Dashboard</h1>
+    <h1>Dashboard</h1>
     @php($healthy = \App\Scheduling\Tick::healthy($state))
     <section>
         <div class="row">
@@ -21,7 +20,7 @@
             <div class="row">
                 <div>
                     <h2>{{ $account->nickname }}</h2>
-                    <p class="meta">{{ $account->codex_profile ? 'Subscription connected' : 'Manual account' }} · {{ $account->paused ? 'Paused' : 'Available for warm-ups' }}
+                    <p class="meta">{{ $account->codex_profile ? 'Subscription connected' : 'Manual account' }} · {{ $account->paused ? 'Paused' : ($account->codex_profile ? 'Available for warm-ups' : 'Reminders only') }}
                     </p>
                 </div>
                 @if ($accounts->count() > 1)
@@ -31,12 +30,12 @@
                                         {{ $a->nickname }}</option>
                                 @endforeach
                             </select>
-                        </label><button>Show</button></form>
+                        </label><button class="primary">Show</button></form>
                 @endif
             </div>
             @include('usage')
         </section>
-        <div class="grid">
+        <div class="grid dashboard-runs">
             <section>
                 <h2>Next warm-up</h2>
                 @if ($next)
@@ -49,15 +48,17 @@
                         'label' => 'Pause schedule',
                     ])
                 @elseif($pending)
-                    <p class="warn">Awaiting approval</p><a
-                    href="/scheduler?preview={{ $pending->id }}#preview-{{ $pending->id }}">Review schedule</a>
+                    <p class="warn">Awaiting approval</p>
+                    <a class="button primary" href="/scheduler?preview={{ $pending->id }}#preview-{{ $pending->id }}">Review schedule</a>
                 @elseif($account->paused)
-                    <p class="warn">Account paused.</p><a href="/accounts?account={{ $account->id }}">Manage account</a>
+                    <p class="warn">Account paused.</p>
+                    <a class="button primary" href="/accounts?account={{ $account->id }}">Manage account</a>
                 @elseif($paused=$schedules->where('account_id',$account->id)->firstWhere('status','paused'))
                     <p class="warn">Schedule paused.</p>
                     @include('schedule-action',['s'=>$paused,'action'=>'resume','label'=>'Resume approved schedule'])
-                @else<p>No approved
-                        warm-up.</p><a href="/scheduler?account={{ $account->id }}">Plan a warm-up</a>
+                @else
+                    <p>No approved warm-up.</p>
+                    <a class="button primary" href="/scheduler?account={{ $account->id }}">Plan a warm-up</a>
                 @endif
             </section>
             <section>
@@ -65,8 +66,10 @@
                 @if ($latest)
                     <p class="value">{{ ucfirst($latest->status) }}</p>
                     <p>{{ $latest->result }}</p>
-                    <p class="meta">{{ \App\Support\Clock::show($latest->finished_at) }} ·
-                    <a href="/activity?job={{ $latest->id }}">Job #{{ $latest->id }}</a></p>@else<p>No runs recorded for this account.</p>
+                    <p class="meta">{{ \App\Support\Clock::show($latest->finished_at) }}</p>
+                    <a class="button primary" href="/activity?job={{ $latest->id }}">View job #{{ $latest->id }}</a>
+                @else
+                    <p>No runs recorded for this account.</p>
                 @endif
             </section>
         </div>
@@ -76,12 +79,24 @@
             <div class="actions"><a class="button primary" href="/accounts">Add account</a></div>
         </section>
     @endif
-    <section>
-        <h2>Telegram</h2>
-        <p>{{ $binding?->confirmed_at ? 'Private chat linked' : 'No confirmed chat' }}</p>
-        @if ($delivery)
-            <p>Latest warm-up delivery · {{ $delivery->status }}</p>
-        @endif
-        <a href="/settings#telegram">Manage Telegram</a>
-    </section>
+    @if ($installation)
+        @php($ready = \App\Domains\Notifications\Telegram::ready())
+        @php($canManage = \App\Domains\Notifications\Telegram::canManage($u, $installation))
+        <section class="row">
+            <div>
+                <h2>Telegram</h2>
+                @if (!$ready)
+                    <p>{{ $canManage ? 'No bot configured.' : 'The site owner needs to connect a bot first.' }}</p>
+                @else
+                    <p>{{ $binding?->confirmed_at ? 'Private chat linked' : 'Private chat not linked' }}</p>
+                    @if ($delivery)
+                        <p class="meta">Latest warm-up delivery · {{ $delivery->status }}</p>
+                    @endif
+                @endif
+            </div>
+            @if ($ready || $canManage)
+                <a class="button primary" href="/settings#telegram">{{ !$ready ? 'Set up Telegram' : ($binding?->confirmed_at ? 'Manage Telegram' : 'Link private chat') }}</a>
+            @endif
+        </section>
+    @endif
 @endsection

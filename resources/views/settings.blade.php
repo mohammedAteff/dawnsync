@@ -26,6 +26,7 @@
                 <label>Default estimated window (minutes)<input type="number" min="1" max="1440" name="window_minutes" value="{{ old('window_minutes',$u->preferences['window_minutes']??'') }}"></label>
                 <label>Default time remaining at wake-up (minutes)<input type="number" min="0" max="1440" name="remaining_minutes" value="{{ old('remaining_minutes',$u->preferences['remaining_minutes']??60) }}"></label>
             </div>
+            @if($installation)
             <fieldset>
                 <legend>Telegram preferences</legend>
                 <div class="fields">
@@ -34,12 +35,15 @@
                                 @checked(\App\Domains\Notifications\Outbox::enabled($u, $key))>{{ $label }}</label>
                     @endforeach
                 </div>
-            </fieldset><button class="primary">Save preferences</button>
+            </fieldset>
+            @endif
+            <button class="primary">Save preferences</button>
         </form>
     </section>
     <section id="telegram">
         <h2>Telegram connection</h2>
-        @if(!\App\Domains\Notifications\Telegram::webhookUrl())
+        @if(!$installation)
+            <p>Telegram is off on this site. Warm-ups still appear on your dashboard.</p>
             <p>Connect your bot in Settings on the hosted HTTPS website.</p>
         @else
             @if($installation->username)
@@ -51,7 +55,7 @@
             @endif
             @if(\App\Domains\Notifications\Telegram::canManage($u,$installation))
                 @if($u->admin && session('mfa_until',0)<=time())
-                    <p><a href="/operator/verify?for=telegram">Verify operator access to manage the bot</a></p>
+                    <div class="actions"><a class="button primary" href="/operator/verify?for=telegram">Verify operator access to manage the bot</a></div>
                 @else
                     @if($installation->username)<details><summary>Update bot token</summary>@endif
                     <form class="actions" method="post" action="/settings/telegram/connect">@csrf
