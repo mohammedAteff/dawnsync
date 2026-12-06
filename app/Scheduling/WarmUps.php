@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Scheduling;
+
+use App\Domains\Notifications\Outbox;
+use App\Models\User;
+use App\Provider\CodexClient;
+use Illuminate\Support\Facades\DB;
+
+final class WarmUps
+{
+    public function __construct(private CodexClient $client) {}
+
+    public static function intent(object $account): string
+    {
+        return encrypt(['id'=>(string)\Illuminate\Support\Str::uuid(),'user'=>$account->user_id,
+            'account'=>$account->id,'expires'=>now()->addHour()->timestamp,'enrollment'=>$account->codex_profile]);
+    }
+
+    public function manual(User $user,int $account,string $intent): int
+    {
+        return DB::transaction(function () use ($user,$account,$intent) {
+            $state=DB::table('service_state')->lockForUpdate()->first();
+            abort_if(User::whereKey($user->id)->lockForUpdate()->firstOrFail()->suspended,403);
+            $a=DB::table('accounts')->where(['id'=>$account,'user_id'=>$user->id])->lockForUpdate()->firstOrFail();
+            try { $review=decrypt($intent); }
+            catch (\Illuminate\Contracts\Encryption\DecryptException) { $review=null; }
+            if (($review['user']??null)!==$user->id || ($review['account']??null)!==$account) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['intent'=>'Review the current account before sending a warm-up.']);
+            }
+            $key="codex/$account/".$review['id'];
+            $existing=DB::table('jobs')->where('occurrence',$key)->value('id');
+            if ($existing) return $existing;
+            if (($review['expires']??0)<=now()->timestamp) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['intent'=>'This form expired. Review the account and use the new form.']);
+            }
+            if (!$a->codex_profile || $a->codex_profile!==$review['enrollment']) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['intent'=>'The subscription changed. Review the current account before sending.']);
+            }
+            abort_if($state->maintenance || $state->claims_paused || $a->paused,409,'New work paused.');
+            return DB::table('jobs')->insertGetId(['account_id'=>$account,'enrollment'=>$a->codex_profile,'version'=>0,'occurrence'=>$key,
+                'scheduled_at'=>now(),'operation'=>'codex','status'=>'queued','result'=>'Waiting to send the Codex request.']);
+        },3);
+    }
+
+    public function drain(): void
+    {
+        DB::table('jobs')->where(['operation'=>'codex','status'=>'running'])->where('started_at','<',now()->subMinutes(2))
+            ->limit(32)->update(['status'=>'uncertain','result'=>'Worker interrupted. Check before sending another request.','finished_at'=>now()]);
+        $due=DB::table('jobs')->where(['operation'=>'codex','status'=>'queued'])->orderBy('scheduled_at')->orderBy('id')->limit(8)->pluck('id');
+        $deadline=microtime(true)+35;
+        foreach ($due as $id) {
+            if (microtime(true)>=$deadline) break;
+            $this->send($id);
+        }
+    }
+
+    public function send(int $id): void
+    {
+        $claim=DB::transaction(function () use ($id) {
+            $state=DB::table('service_state')->lockForUpdate()->first();
+            $job=DB::table('jobs')->where(['id'=>$id,'operation'=>'codex','status'=>'queued'])->lockForUpdate()->first();
+            if (!$job || $state->maintenance || $state->claims_paused) return null;
+            $a=DB::table('accounts')->where('id',$job->account_id)->lockForUpdate()->first();
+            $u=$a? User::whereKey($a->user_id)->lockForUpdate()->first():null;
+            $schedule=$job->schedule_id ? DB::table('schedules')->where('id',$job->schedule_id)->lockForUpdate()->first():null;
+            $valid=$u && !$u->suspended && !$a->paused && $job->enrollment && $a->codex_profile===$job->enrollment;
+            if ($job->version>0) $valid=$valid && $schedule && $schedule->user_id===$u->id && $schedule->account_id===$a->id &&
+                $schedule->enrollment===$job->enrollment && $schedule->approved_version===$job->version && $schedule->version===$job->version && in_array($schedule->status,['active','finished'],true);
+            $late=strtotime($job->scheduled_at)<now()->timestamp-max(900,config('dawn.precision')*60);
+            if (!$valid || $late) {
+                DB::table('jobs')->where('id',$id)->update(['status'=>$valid?'missed':'blocked','finished_at'=>now(),
+                    'result'=>$valid?'Warm-up time passed before dispatch.':'Account or schedule is no longer approved.']);
+                return null;
+            }
+            // The state lock serializes claims. The unique pair reserves the instant through uncertain outcomes.
+            $target=$job->schedule_id && !str_contains($job->occurrence,'/manual/') ? $job->scheduled_at : null;
+            if ($target) {
+                $shared=DB::table('jobs')->where(['enrollment'=>$job->enrollment,'dispatch_target'=>$target])->value('id');
+                if ($shared) {
+                    DB::table('jobs')->where('id',$id)->update(['status'=>'skipped','finished_at'=>now(),
+                        'result'=>"Shared scheduled occurrence with job #$shared. See its receipt."]);
+                    return null;
+                }
+            }
+            DB::table('jobs')->where('id',$id)->update(['dispatch_target'=>$target,'status'=>'running','started_at'=>now(),'attempts'=>1,'result'=>'Awaiting Codex response.']);
+            return [$a,$job->wake_at];
+        },3);
+        if (!$claim) return;
+        [$account,$wake]=$claim;
+        [$status,$message,$brief]=$this->client->warm($account->codex_profile,$wake,function () use ($id) {
+            DB::table('jobs')->where(['id'=>$id,'status'=>'running'])->update(['cli_started_at'=>now()]);
+        });
+        DB::transaction(function () use ($id,$account,$status,$message,$brief) {
+            $changed=DB::table('jobs')->where(['id'=>$id,'status'=>'running'])->update(['status'=>$status,'result'=>$message,'brief'=>$brief,'finished_at'=>now()]);
+            if ($changed && ($owner=User::find($account->user_id))) {
+                Outbox::event($owner,$status==='completed'?'reminder':'attention',"$account->nickname · Warm-up #$id · $message",'codex-'.$id);
+            }
+        },3);
+    }
+}

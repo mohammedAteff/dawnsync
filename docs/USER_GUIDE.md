@@ -1,0 +1,9 @@
+# Using DawnSync
+
+1. Register with a unique username and password. Check the suggested timezone. Save your recovery codes privately. Each works once and an email address is optional.
+2. Add a manual account nickname in Accounts. Optional usage entries record the observation timestamp and UTC offset. Dashboard labels the source and flags entries older than a day.
+3. Choose a wake-up time and reminder in Scheduler. For working and weekend times, select the wake days that use the first pair. Preview the exact dates and approve. Edits invalidate the old approval. A manual post requires an active approved version.
+4. Check Dashboard or Activity for the result after the server tick. An overdue heartbeat is an installation issue; awaiting approval is a schedule state. A posted reminder records a dashboard event. Telegram has its own delivered, failed or uncertain result.
+5. Change settings, link/unlink Telegram, replace recovery codes or delete your profile in Settings. Pause the account to pause all active schedules. After resuming the account, resume each eligible schedule deliberately.
+
+For a subscription warm-up, connect the intended account from Accounts and choose **Send warm-up**. The browser opens a job receipt immediately. Refresh after the next cron check to see the worker start, local CLI start, brief or recovery instructions. Telegram has its own delivery state. If cron is overdue, check its PHP path and the hosting cron log. Choose **Plan around wake-up** for simultaneous account targets. Set the estimated window and desired minutes remaining, preview the per-account times and approve. Change the defaults in Settings. Consult the provider directly for current usage. [Subscription connection](INTEGRATION_FEASIBILITY.md) [Telegram linking](TELEGRAM_SETUP.md)
