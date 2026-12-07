@@ -24,7 +24,7 @@
         @forelse($history as $j)
             <div @class(['line'=>!$receipt])>
                 @unless($receipt)<strong><a href="/activity?job={{ $j->id }}">Job #{{ $j->id }}</a> · {{ $j->nickname }}</strong>@endunless
-                <p>{{ $j->operation === 'codex' ? 'Codex warm-up' : 'Dashboard notification' }} · {{ ucfirst($j->status) }}</p>
+                <p>{{ $j->operation === 'codex' ? (str_starts_with($j->occurrence,'reset/') ? 'Reset warm-up' : 'Codex warm-up') : 'Dashboard notification' }} · {{ ucfirst($j->status) }}</p>
                 <p>{{ $j->result }}</p>
                 <p class="meta">{{ str_contains($j->occurrence,'manual/') || str_starts_with($j->occurrence,'codex/') ? 'Requested' : 'Planned' }} · {{ \App\Support\Clock::show($j->scheduled_at) }}
                     @if($j->started_at && $j->attempts && $j->status!=='missed')<br>Worker started · {{ \App\Support\Clock::show($j->started_at) }}@endif

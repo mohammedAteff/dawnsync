@@ -1,11 +1,15 @@
-<div class="line">
+<div class="line" @if($account->codex_profile && !$account->paused) data-usage-account="{{ $account->id }}" @endif>
     <h3>Usage</h3>
+    @if ($account->codex_profile && $account->sync_issue)
+        <p class="warn">{{ ucfirst($account->sync_issue) }}. Check the subscription in Accounts.</p>
+    @endif
     @if ($usage)
         <p class="meta">{{ match($usage->source) { 'codex'=>'Synced from Codex','demo'=>'Demo fixture',default=>'Entered manually' } }} ·
             {{ \App\Support\Clock::show($usage->observed_at) }}@if (\Illuminate\Support\Carbon::parse($usage->observed_at, 'UTC')->lt(now()->subDay()))
                 · Older than 24 hours
             @endif
         </p>
+        @if($usage->credits !== null)<p>Credits · {{ $usage->credits }}</p>@endif
         @foreach (['short_remaining' => 'Short window', 'weekly_remaining' => 'Weekly'] as $key => $label)
             @if ($usage->$key !== null)
                 @php($prefix = explode('_',$key)[0])

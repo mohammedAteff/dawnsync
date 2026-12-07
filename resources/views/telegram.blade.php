@@ -84,7 +84,7 @@
                 <h2>{{ $item->nickname }}</h2>
                 <form class="stack" action="/accounts/{{ $item->id }}/telegram" method="post">@csrf
                     <div class="fields bot-options">
-                        @foreach(['started'=>'Warm-up started','reminder'=>'Results & reminders','attention'=>'Failures & sign-in issues','schedule'=>'Schedule changes','usage'=>'Low quota & resets','commands'=>'Allow commands','controls'=>'Allow warm-up, pause & resume'] as $key=>$label)
+                        @foreach(['started'=>'Warm-up started','reminder'=>'Results & reminders','attention'=>'Failures & sign-in issues','schedule'=>'Schedule changes','usage'=>'Low quota, exhausted limits & resets','commands'=>'Allow commands','controls'=>'Allow warm-up, pause & resume'] as $key=>$label)
                             <label class="inline"><input type="checkbox" name="{{ $key }}" value="1" @checked(\App\Domains\Notifications\Outbox::option($item,$key))>{{ $label }}</label>
                         @endforeach
                     </div>

@@ -15,7 +15,7 @@ class CodexSession
     {
         $dir = $this->client->directory($profile);
         if ($showCode) File::ensureDirectoryExists($dir, 0700);
-        if (!is_dir($dir)) throw new RuntimeException('Missing profile');
+        if (!is_dir($dir)) throw new SignInRequired();
         $process = $this->client->process($profile, ['app-server'], $dir);
         $input = new InputStream();
         $send = function (string $method, ?int $id, array $params = []) use ($input) {
@@ -30,6 +30,7 @@ class CodexSession
             $login = null;
             $account = null;
             $check = 0;
+            $refreshed = false;
             while ($process->isRunning()) {
                 $process->checkTimeout();
                 if ($active && time() >= $check) {
@@ -44,7 +45,17 @@ class CodexSession
                     $buffer = substr($buffer, $end+1);
                     $id = $event['id'] ?? null;
                     if (isset($event['error'])) {
-                        if ($id === 4 && $account) return [$account, null];
+                        $error = $event['error'];
+                        $unauthorized = ($error['code'] ?? null) === 401
+                            || preg_match('/\b401\b|unauthorized|token (expired|revoked)|refresh_token_(expired|reused|invalidated)/i',
+                                $error['message'] ?? '');
+                        if ($unauthorized && in_array($id,[3,4,5,6],true)) {
+                            if ($refreshed) throw new SignInRequired();
+                            $refreshed = true;
+                            $send('account/read', 5, ['refreshToken'=>true]);
+                            continue;
+                        }
+                        if (in_array($id,[4,6],true) && $account) return [$account, null];
                         throw new RuntimeException('Codex request failed');
                     }
                     $result = $event['result'] ?? [];
@@ -62,13 +73,13 @@ class CodexSession
                         && ($event['params']['loginId'] ?? '') === $login) {
                         if (empty($event['params']['success'])) throw new RuntimeException('Sign-in failed');
                         $send('account/read', 3, ['refreshToken'=>false]);
-                    } elseif ($id === 3) {
+                    } elseif ($id === 3 || $id === 5) {
                         $account = $result['account'] ?? null;
                         if (($account['type'] ?? '') !== 'chatgpt' || empty($account['email'])) {
-                            throw new RuntimeException('Sign-in required');
+                            throw new SignInRequired();
                         }
-                        $send('account/rateLimits/read', 4);
-                    } elseif ($id === 4 && $account) {
+                        $send('account/rateLimits/read', $refreshed ? 6 : 4);
+                    } elseif (in_array($id, [4,6], true) && $account) {
                         return [$account, $result['rateLimitsByLimitId']['codex'] ?? $result['rateLimits'] ?? null];
                     }
                 }

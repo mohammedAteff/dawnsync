@@ -247,9 +247,13 @@ final class Bot
         }
         $local=fn($utc)=>\Illuminate\Support\Carbon::parse($utc,'UTC')->setTimezone($u->timezone)->format('Y-m-d H:i T');
         if ($cmd==='usage' && $accountId) {
+            $account = DB::table('accounts')->where(['id'=>$accountId,'user_id'=>$u->id])->first();
+            if (!$account) return 'Account unavailable.';
             $usage = DB::table('usage_snapshots')->where('account_id',$accountId)->latest('observed_at')->latest('id')->first();
             if (!$usage) return 'Waiting for the first usage sync.';
             $lines = [($usage->source==='codex' ? 'Codex' : 'Manual').' · '.$local($usage->observed_at)];
+            if ($account->sync_issue) $lines[] = ucfirst($account->sync_issue).'. Check Accounts.';
+            if ($usage->credits !== null) $lines[] = "Credits · $usage->credits";
             foreach (['short','weekly'] as $prefix) {
                 $remaining = $usage->{$prefix.'_remaining'};
                 $reset = $usage->{$prefix.'_reset'};

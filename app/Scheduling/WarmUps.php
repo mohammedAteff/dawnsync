@@ -5,6 +5,7 @@ namespace App\Scheduling;
 use App\Domains\Notifications\Outbox;
 use App\Models\User;
 use App\Provider\CodexClient;
+use App\Provider\UsageWindows;
 use Illuminate\Support\Facades\DB;
 
 final class WarmUps
@@ -43,6 +44,43 @@ final class WarmUps
         },3);
     }
 
+    /** The caller holds the profile lock from the usage read through dispatch. */
+    public function onReset(int $id, int $owner, string $profile): void
+    {
+        $job = DB::transaction(function () use ($id,$owner,$profile) {
+            $state = DB::table('service_state')->lockForUpdate()->first();
+            if ($state->maintenance || $state->claims_paused) return null;
+            if (!User::whereKey($owner)->where('suspended',false)->lockForUpdate()->first()) return null;
+            $account = DB::table('accounts')->where(['id'=>$id,'user_id'=>$owner,'codex_profile'=>$profile])
+                ->lockForUpdate()->first();
+            if (!$account || !($key = $this->eligibleReset($account))) return null;
+            if (DB::table('jobs')->where('occurrence',$key)->exists()) return null;
+
+            return DB::table('jobs')->insertGetId(['account_id'=>$id,'enrollment'=>$profile,
+                'occurrence'=>$key,'version'=>0,'scheduled_at'=>now(),'operation'=>'codex',
+                'status'=>'queued','result'=>'Waiting for a reset warm-up.']);
+        },3);
+        if ($job) $this->send($job);
+    }
+
+    private function eligibleReset(object $account, ?int $except = null): ?string
+    {
+        $snapshot = DB::table('usage_snapshots')->where(['account_id'=>$account->id,'source'=>'codex'])
+            ->latest('id')->first();
+        $key = UsageWindows::occurrence($account,$snapshot);
+        if (!$key) return null;
+        $busy = DB::table('jobs')->where(['account_id'=>$account->id,'operation'=>'codex'])
+            ->when($except,fn($q)=>$q->where('id','<>',$except))
+            ->where(fn($q)=>$q->whereIn('status',['queued','running'])
+                ->orWhere(fn($r)=>$r->whereIn('status',['completed','uncertain'])
+                    ->where('finished_at','>',now()->subHour())))->exists();
+        if ($busy) return null;
+        $plans = DB::table('schedules')->where(['user_id'=>$account->user_id,'account_id'=>$account->id,
+            'status'=>'active','enrollment'=>$account->codex_profile])->whereColumn('approved_version','version')
+            ->where('next_at','<=',now()->addMinute())->exists();
+        return $plans ? null : $key;
+    }
+
     public function drain(): void
     {
         DB::table('jobs')->where(['operation'=>'codex','status'=>'running'])->where('started_at','<',now()->subMinutes(2))
@@ -66,6 +104,16 @@ final class WarmUps
             $u=$a? User::whereKey($a->user_id)->lockForUpdate()->first():null;
             $schedule=$job->schedule_id ? DB::table('schedules')->where('id',$job->schedule_id)->lockForUpdate()->first():null;
             $valid=$u && !$u->suspended && !$a->paused && $job->enrollment && $a->codex_profile===$job->enrollment;
+            if ($valid && $a->sync_issue === 'sign-in required') {
+                DB::table('jobs')->where('id',$id)->update(['status'=>'blocked','finished_at'=>now(),
+                    'result'=>'Reconnect ChatGPT before sending a warm-up.']);
+                return;
+            }
+            if ($valid && str_starts_with($job->occurrence,'reset/') && $this->eligibleReset($a,$id) !== $job->occurrence) {
+                DB::table('jobs')->where('id',$id)->update(['status'=>'skipped','finished_at'=>now(),
+                    'result'=>'The reset window or account settings changed.']);
+                return null;
+            }
             if ($job->version>0) $valid=$valid && $schedule && $schedule->user_id===$u->id && $schedule->account_id===$a->id &&
                 $schedule->enrollment===$job->enrollment && $schedule->approved_version===$job->version && $schedule->version===$job->version && in_array($schedule->status,['active','finished'],true);
             $late=strtotime($job->scheduled_at)<now()->timestamp-max(900,config('dawn.precision')*60);

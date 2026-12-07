@@ -62,11 +62,21 @@ final class Workspace
         $d=$r->validate(['nickname'=>'required|string|max:80','plan'=>'nullable|string|max:80']);
         $id=DB::transaction(function () use ($r,$d) {
             User::whereKey($r->user()->id)->lockForUpdate()->firstOrFail();
+            $this->uniqueNickname($r->user()->id,$d['nickname']);
             abort_if(DB::table('accounts')->where('user_id',$r->user()->id)->count()>=50,422,'Account limit reached.');
             return DB::table('accounts')->insertGetId($d+['user_id'=>$r->user()->id,'created_at'=>now(),'updated_at'=>now()]);
         });
         return redirect('/accounts?account='.$id)->with('status','Account added.');
     }
+    private function uniqueNickname(int $owner, string $name, ?int $except = null): void
+    {
+        $names = DB::table('accounts')->where('user_id',$owner)
+            ->when($except,fn($q)=>$q->where('id','<>',$except))->pluck('nickname');
+        if ($names->contains(fn($existing)=>mb_strtolower($existing) === mb_strtolower($name))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['nickname'=>'Choose a different account nickname.']);
+        }
+    }
+
     public function warm(Request $r,int $id,\App\Scheduling\WarmUps $warmups)
     {
         $intent=$r->validate(['intent'=>'required|string|max:2000'])['intent'];
@@ -79,6 +89,7 @@ final class Workspace
     public function updateAccount(Request $r,int $id,string $action)
     {
         DB::transaction(function () use ($r,$id,$action) {
+            User::whereKey($r->user()->id)->where('suspended',false)->lockForUpdate()->firstOrFail();
             $q=DB::table('accounts')->where(['id'=>$id,'user_id'=>$r->user()->id]);
             $a=(clone $q)->lockForUpdate()->firstOrFail();
             if ($action==='telegram') {
@@ -94,14 +105,18 @@ final class Workspace
                 $d['observed_at']=\Illuminate\Support\Carbon::parse($d['observed_at'])->utc();
                 DB::table('usage_snapshots')->insert($d+['account_id'=>$id]); return;
             }
-            if (in_array($action,['delete','disconnect'],true)) {
+            if (in_array($action,['delete','disconnect','reconnect'],true)) {
                 $r->validate(['current_password'=>'required|current_password']);
                 if ($a->codex_profile) {
                     $dir=app(\App\Provider\CodexClient::class)->directory($a->codex_profile);
                     DB::afterCommit(fn()=>\Illuminate\Support\Facades\File::deleteDirectory($dir));
                 }
                 if ($action==='delete') { $q->delete(); return; }
-                $q->update(['codex_profile'=>null,'codex_identity'=>null,'usage_due'=>null,'usage_status'=>null]);
+                if ($action==='reconnect') {
+                    abort_unless($a->codex_profile && hash_equals(hash('sha256',$a->codex_profile),$r->string('enrollment')->toString()),409);
+                    Subscription::queue($id,$a->user_id);
+                }
+                $q->update(['auto_warmup'=>false,'sync_issue'=>null,'codex_profile'=>null,'codex_identity'=>null,'usage_due'=>null,'usage_status'=>null]);
                 DB::table('usage_snapshots')->where(['account_id'=>$id,'source'=>'codex'])->delete();
                 foreach (DB::table('schedules')->where(['user_id'=>$r->user()->id,'account_id'=>$id])->lockForUpdate()->get() as $plan) {
                     if ((json_decode($plan->rule,true)['operation']??'')==='codex' && !in_array($plan->status,['finished','cancelled'],true)) {
@@ -111,10 +126,16 @@ final class Workspace
                 DB::table('jobs')->where(['account_id'=>$id,'operation'=>'codex','status'=>'queued'])->update(['status'=>'blocked','result'=>'Subscription disconnected.','finished_at'=>now()]);
                 return;
             }
-            if ($action==='rename') { $q->update($r->validate(['nickname'=>'required|string|max:80','plan'=>'nullable|string|max:80'])); return; }
+            if ($action==='rename') {
+                $data=$r->validate(['nickname'=>'required|string|max:80','plan'=>'nullable|string|max:80']);
+                $this->uniqueNickname($a->user_id,$data['nickname'],$id);
+                $q->update($data);
+                return;
+            }
             abort_unless(in_array($action,['pause','resume']),404); $q->update(['paused'=>$action==='pause']);
             if ($action==='pause') DB::table('schedules')->where(['account_id'=>$id,'status'=>'active'])->update(['status'=>'paused','change_number'=>DB::raw('change_number + 1')]);
         },3);
+        if ($action==='reconnect') return redirect('/accounts?account='.$id.'#subscription');
         if ($action==='telegram') return back()->with('status','Account alerts and commands saved.');
         return redirect('/accounts?account='.($action==='delete'?'':$id))->with('status','Account updated.');
     }

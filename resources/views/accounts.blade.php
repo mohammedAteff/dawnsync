@@ -31,8 +31,8 @@
                     <form class="actions" method="post" action="/accounts/{{ $a->id }}/warm-up">@csrf
                         <input type="hidden" name="intent" value="{{ \App\Scheduling\WarmUps::intent($a) }}">
                         <p class="meta">Reviewed enrollment · {{ substr(hash('sha256',$a->codex_profile),0,10) }}</p>
-                        <button class="primary" @disabled($a->paused || $state->maintenance || $state->claims_paused)>Send warm-up</button>
-                        <p class="small">Queues a morning brief using this subscription. Keep the job receipt. The next cron check normally runs within {{ config('dawn.precision') }} min.</p>
+                        <button class="primary" @disabled($a->paused || $a->sync_issue === 'sign-in required' || $state->maintenance || $state->claims_paused)>Send warm-up</button>
+                        <p class="small">Queues a short Codex request using this subscription. Keep the job receipt. The next cron check normally runs within {{ config('dawn.precision') }} min.</p>
                     </form>
                     <details><summary>Disconnect subscription</summary>
                     <form class="actions" method="post" action="/accounts/{{ $a->id }}/disconnect">@csrf

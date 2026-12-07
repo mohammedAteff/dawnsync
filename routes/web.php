@@ -21,7 +21,7 @@ Route::middleware(['auth','current'])->group(function () {
     Route::post('/accounts',[Workspace::class,'account']);
     Route::get('/accounts/{id}/subscription',[App\Http\Subscription::class,'progress'])->whereNumber('id');
     Route::post('/accounts/{id}/subscription/{action}',[App\Http\Subscription::class,'change'])
-        ->whereNumber('id')->whereIn('action',['connect','cancel','refresh'])->middleware('throttle:10,1');
+        ->whereNumber('id')->whereIn('action',['connect','cancel','refresh','automatic'])->middleware('throttle:10,1');
     Route::post('/accounts/{id}/warm-up',[Workspace::class,'warm'])->whereNumber('id')->middleware('throttle:6,1');
     Route::post('/accounts/{id}/{action}',[Workspace::class,'updateAccount'])->whereNumber('id');
     Route::post('/scheduler',[Workspace::class,'draft']);

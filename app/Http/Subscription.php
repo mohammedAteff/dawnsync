@@ -15,6 +15,16 @@ final class Subscription
             $user = User::whereKey($request->user()->id)->where('suspended',false)->lockForUpdate()->firstOrFail();
             $account = DB::table('accounts')->where(['id'=>$id,'user_id'=>$user->id])->lockForUpdate()->firstOrFail();
             $query = DB::table('codex_signins')->where(['account_id'=>$id,'user_id'=>$user->id]);
+            if ($action === 'automatic') {
+                abort_unless($account->codex_profile && hash_equals(hash('sha256',$account->codex_profile),
+                    $request->string('enrollment')->toString()),409,'Review the current subscription.');
+                $enabled = $request->boolean('enabled');
+                DB::table('accounts')->where('id',$id)->update(['auto_warmup'=>$enabled,'usage_due'=>now()]);
+                if (!$enabled) DB::table('jobs')->where(['account_id'=>$id,'status'=>'queued'])
+                    ->where('occurrence','like','reset/%')->update(['status'=>'blocked','finished_at'=>now(),
+                        'result'=>'Automatic warm-ups disabled.']);
+                return;
+            }
             if ($action === 'refresh') {
                 abort_unless($account->codex_profile && !$account->paused,409);
                 DB::table('accounts')->where('id',$id)->update(['usage_due'=>now(),'usage_status'=>'queued']);
@@ -23,11 +33,16 @@ final class Subscription
             abort_if($account->codex_profile,409);
             $query->delete();
             if ($action === 'connect') {
-                DB::table('codex_signins')->insert(['profile'=>(string)Str::uuid(),'account_id'=>$id,
-                    'user_id'=>$user->id,'state'=>'queued','expires_at'=>now()->addMinutes(12)]);
+                self::queue($id,$user->id);
             }
         },3);
         return redirect('/accounts?account='.$id.'#subscription');
+    }
+
+    public static function queue(int $id, int $owner): void
+    {
+        DB::table('codex_signins')->insert(['profile'=>(string)Str::uuid(),'account_id'=>$id,
+            'user_id'=>$owner,'state'=>'queued','expires_at'=>now()->addMinutes(12)]);
     }
 
     public static function status(object $account): array
@@ -44,6 +59,11 @@ final class Subscription
     public function progress(Request $request, int $id)
     {
         $account = DB::table('accounts')->where(['id'=>$id,'user_id'=>$request->user()->id])->firstOrFail();
+        if ($request->boolean('usage')) {
+            $usage = DB::table('usage_snapshots')->where('account_id',$account->id)
+                ->latest('observed_at')->latest('id')->first();
+            return response()->view('usage',compact('account','usage'))->header('Cache-Control','private, no-store');
+        }
         return response()->json(self::status($account))->header('Cache-Control','private, no-store');
     }
 }

@@ -56,9 +56,7 @@ class CodexClient
         try {
             File::ensureDirectoryExists($dir,0700);
             $output=$dir.'/brief.txt';
-            $prompt='Write a two-sentence morning preparation brief for a Codex user. Suggest one practical way to prepare the first coding task. '
-                .($wake?'The planned wake-up is '.$wake.' UTC. ':'')
-                .'Use only this information. Do not use tools, inspect files, or make claims about available usage or reset times.';
+            $prompt='Thanks';
             $process=$this->process($profile,['exec','--ignore-user-config','--ephemeral','--skip-git-repo-check',
                 '--sandbox','read-only','--disable','shell_tool','-c','approval_policy="never"',
                 '-c','model_reasoning_effort="low"','--output-last-message',$output,'-'],$dir);
@@ -66,7 +64,7 @@ class CodexClient
             if ($onStarted) $onStarted();
             $process->wait();
             if ($process->isSuccessful() && is_file($output) && ($brief=trim(File::get($output)))!=='') {
-                return ['completed','Codex returned a morning brief.',Str::limit($brief,1200)];
+                return ['completed','Codex warm-up completed.',Str::limit($brief,1200)];
             }
         } catch (\Throwable) {
             // A request may already have reached the provider. Do not log process output or retry.

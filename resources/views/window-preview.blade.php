@@ -3,7 +3,7 @@
 @section('content')
 <h1>Preview warm-up plan</h1>
 <section><h2>{{ $accounts->count() }} {{ Str::plural('account',$accounts->count()) }} · {{ $rule['recurrence']==='once'?'One night':'Every day' }}</h2>
-<p>{{ $rule['operation']==='codex'?'Send a real Codex request for a morning briefing on each linked subscription. This uses subscription allowance.':'Post a warm-up notification to your dashboard and linked Telegram chat.' }}</p>
+<p>{{ $rule['operation']==='codex'?'Send a real Codex request on each linked subscription. This uses subscription allowance.':'Post a warm-up notification to your dashboard and linked Telegram chat.' }}</p>
 @foreach($accounts as $account)
 <div class="line"><strong>{{ $account->nickname }}</strong>
 @if($rule['operation']==='codex' && $account->codex_profile)<p class="meta">Reviewed enrollment · {{ substr(hash('sha256',$account->codex_profile),0,10) }}</p>@endif
