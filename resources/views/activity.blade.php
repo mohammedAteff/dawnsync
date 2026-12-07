@@ -19,7 +19,7 @@
             </form>
         </section>
     @endif
-    <section>
+    <section data-live="activity" aria-live="polite" @if($history->getCollection()->whereIn('status',['queued','running'])->isNotEmpty()) data-pending @endif>
         <h2>{{ $receipt ? $history->first()->nickname : 'Run history' }}</h2>
         @forelse($history as $j)
             <div @class(['line'=>!$receipt])>
@@ -32,8 +32,7 @@
                     @if($j->finished_at)<br>Finished · {{ \App\Support\Clock::show($j->finished_at) }}@endif
                     <br>Telegram · {{ ucfirst($j->telegram_status ?? 'No delivery recorded') }}</p>
                 @if($j->status==='queued')
-                    <p>Refresh this receipt after the next cron check (normally every {{ config('dawn.precision') }} min).
-                    @if(!\App\Scheduling\Tick::healthy($state))Check the host cron entry and the last completed tick on Dashboard.@endif</p>
+                    <p class="meta">Waiting for the scheduler. This page updates automatically.</p>
                 @endif
                 @if(in_array($j->status,['uncertain','blocked'],true))
                     <p><a href="/accounts?account={{ $j->account_id }}">Review this account</a> and its activity before starting a fresh warm-up.</p>

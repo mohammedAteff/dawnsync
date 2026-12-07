@@ -19,6 +19,8 @@ Route::middleware(['auth','current'])->group(function () {
         ->whereIn('action',['test','commands','menu','switch','remove'])->middleware('throttle:12,1');
     Route::post('/logout',[Identity::class,'logout']);
     Route::post('/accounts',[Workspace::class,'account']);
+    Route::post('/accounts/bulk/{action}',[App\Http\AccountCards::class,'bulk'])
+        ->whereIn('action',['refresh','warm'])->middleware('throttle:4,1');
     Route::get('/accounts/{id}/subscription',[App\Http\Subscription::class,'progress'])->whereNumber('id');
     Route::post('/accounts/{id}/subscription/{action}',[App\Http\Subscription::class,'change'])
         ->whereNumber('id')->whereIn('action',['connect','cancel','refresh','automatic'])->middleware('throttle:10,1');

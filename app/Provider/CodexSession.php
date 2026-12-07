@@ -78,6 +78,7 @@ class CodexSession
                         if (($account['type'] ?? '') !== 'chatgpt' || empty($account['email'])) {
                             throw new SignInRequired();
                         }
+                        $account['providerUserId'] = $result['userId'] ?? null;
                         $send('account/rateLimits/read', $refreshed ? 6 : 4);
                     } elseif (in_array($id, [4,6], true) && $account) {
                         return [$account, $result['rateLimitsByLimitId']['codex'] ?? $result['rateLimits'] ?? null];

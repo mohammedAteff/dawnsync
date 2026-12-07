@@ -34,6 +34,7 @@
     @elseif($tab==='accounts')
         <section id="connection" class="stack">
             <h2>{{ $bot ? '@'.$bot->username : 'Add your bot' }}</h2>
+            <p class="meta">{{ !$bot ? 'Step 1 of 3 · Connect a dedicated bot.' : (!$binding?->sender ? 'Step 2 of 3 · Open your private chat and press Start.' : (!$binding->confirmed_at ? 'Step 3 of 3 · Confirm the private chat below.' : 'Choose alerts and command permissions for each account below.')) }}</p>
             @if($binding && !$bot)
                 <p>You have a previous chat link. Unlink it to switch to your own bot.</p>
             @else

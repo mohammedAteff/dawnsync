@@ -35,15 +35,19 @@ final class SubscriptionSync
             [$identity, $limits] = $this->session->inspect($pending->profile,
                 fn($code)=>$request()->update(['state'=>'waiting','code'=>Crypt::encryptString($code)]),
                 fn()=>$request()->exists());
-            DB::transaction(function () use ($pending,$request,$identity,$limits) {
+            $saved = DB::transaction(function () use ($pending,$request,$identity,$limits) {
                 $request()->lockForUpdate()->firstOrFail();
                 $account = $this->owner($pending);
                 abort_if($account->codex_profile,409);
+                if (SubscriptionIdentity::duplicate($account->user_id,$account->id,$identity)) {
+                    $request()->update(['state'=>'duplicate','code'=>null]);
+                    return false;
+                }
                 DB::table('accounts')->where('id',$account->id)->update(['codex_profile'=>$pending->profile]);
                 $this->record($account->id,$identity,$limits);
                 $request()->delete();
+                return true;
             }, 3);
-            $saved = true;
         } catch (Throwable) {
             $request()->update(['state'=>'failed','code'=>null]);
         } finally {
@@ -86,7 +90,8 @@ final class SubscriptionSync
                     if (!User::whereKey($row->user_id)->where('suspended',false)->lockForUpdate()->first()) return;
                     $account = DB::table('accounts')->where(['id'=>$row->account_id,'user_id'=>$row->user_id])->lockForUpdate()->first();
                     if (!$account || $account->codex_profile !== $profile || $account->paused) return;
-                    if ($identity && $account->codex_identity && strcasecmp($account->codex_identity,$identity['email']) !== 0) {
+                    if ($identity && (($account->codex_identity && strcasecmp($account->codex_identity,$identity['email']) !== 0)
+                        || (!$account->subscription_key && SubscriptionIdentity::duplicate($account->user_id,$account->id,$identity)))) {
                         $this->record($account->id,null,null,'sign-in required');
                         return false;
                     }
@@ -108,6 +113,7 @@ final class SubscriptionSync
             'sync_issue'=>$issue,
         ];
         if ($identity) {
+            $changes['subscription_key'] = $account->subscription_key ?: SubscriptionIdentity::key($identity);
             $changes['codex_identity'] = mb_substr($identity['email'],0,255);
             if (!empty($identity['planType'])) $changes['plan'] = mb_substr(ucfirst($identity['planType']),0,80);
         }

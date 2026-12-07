@@ -39,6 +39,10 @@ final class WarmUps
                 throw \Illuminate\Validation\ValidationException::withMessages(['intent'=>'The subscription changed. Review the current account before sending.']);
             }
             abort_if($state->maintenance || $state->claims_paused || $a->paused,409,'New work paused.');
+            if ($a->sync_issue === 'sign-in required' || DB::table('jobs')->where(['account_id'=>$account,'operation'=>'codex'])
+                ->whereIn('status',['queued','running'])->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['intent'=>'Check this account’s connection and pending warm-ups before sending another.']);
+            }
             return DB::table('jobs')->insertGetId(['account_id'=>$account,'enrollment'=>$a->codex_profile,'version'=>0,'occurrence'=>$key,
                 'scheduled_at'=>now(),'operation'=>'codex','status'=>'queued','result'=>'Waiting to send the Codex request.']);
         },3);

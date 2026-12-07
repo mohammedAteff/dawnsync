@@ -1,6 +1,6 @@
 <div class="line" @if($account->codex_profile && !$account->paused) data-usage-account="{{ $account->id }}" @endif>
     <h3>Usage</h3>
-    @if ($account->codex_profile && $account->sync_issue)
+    @if ($account->codex_profile && $account->sync_issue && !isset($card))
         <p class="warn">{{ ucfirst($account->sync_issue) }}. Check the subscription in Accounts.</p>
     @endif
     @if ($usage)
@@ -15,9 +15,9 @@
                 @php($prefix = explode('_',$key)[0])
                 @php($duration = $usage->{$prefix.'_minutes'})
                 @php($reset = $usage->{$prefix.'_reset'})
-                <label>{{ $duration ? ($duration % 60 === 0 ? ($duration / 60).' h' : $duration.' min') : $label }} · {{ $usage->$key }}% remaining<progress
+                <label>{{ match (true) { !$duration => $label, $duration == 10080 => 'Weekly', $duration % 60 === 0 => ($duration / 60).' h', default => $duration.' min' } }} · {{ $usage->$key }}% remaining<progress
                     value="{{ $usage->$key }}" max="100"></progress></label>
-                @if($reset)<p class="meta">Resets {{ \App\Support\Clock::show($reset) }}</p>@endif
+                @if($reset)<p class="meta"><span data-reset="{{ \Illuminate\Support\Carbon::parse($reset,'UTC')->timestamp }}"></span>Reset time · {{ \App\Support\Clock::show($reset) }}</p>@endif
             @else<p>
                     {{ $label }} · No entry</p>
             @endif

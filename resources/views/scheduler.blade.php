@@ -107,7 +107,7 @@
                 @foreach(\App\Scheduling\Planner::conflicts($u->id,$s->account_id,$s->enrollment,$rule,$s->id) as $match)
                     <p>Schedule #{{ $match['id'] }} · {{ \App\Support\Clock::show($match['at'],$rule['timezone']) }} · {{ $match['identical']?'This identical plan will be reused.':'Both schedules will share one warm-up at this time.' }}</p>
                 @endforeach
-                <p class="small">{{ ($rule['operation']??'')==='codex' ? 'Uses this account’s Codex subscription' : 'Dashboard notification' }} · Usage entered manually · Cron precision
+                <p class="small">{{ ($rule['operation']??'')==='codex' ? 'Uses this account’s Codex subscription' : 'Dashboard notification' }} · Cron precision
                     {{ config('dawn.precision') }} min. This version requires approval.</p>
             @endif
             @if (($rule['operation']??'')==='codex' && (!$s->enrollment || $s->codex_profile!==$s->enrollment))

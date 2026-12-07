@@ -36,7 +36,7 @@ final class Subscription
                 self::queue($id,$user->id);
             }
         },3);
-        return redirect('/accounts?account='.$id.'#subscription');
+        return redirect('/accounts?account='.$id.'#account-'.$id);
     }
 
     public static function queue(int $id, int $owner): void
@@ -45,10 +45,10 @@ final class Subscription
             'user_id'=>$owner,'state'=>'queued','expires_at'=>now()->addMinutes(12)]);
     }
 
-    public static function status(object $account): array
+    public static function status(object $account, ?object $row = null, bool $loaded = false): array
     {
         if ($account->codex_profile) return ['state'=>'connected','usage'=>$account->usage_status];
-        $row = DB::table('codex_signins')->where(['account_id'=>$account->id,'user_id'=>$account->user_id])
+        if (!$loaded) $row = DB::table('codex_signins')->where(['account_id'=>$account->id,'user_id'=>$account->user_id])
             ->where('expires_at','>',now())->first();
         if ($row?->state === 'queued' && $row->expires_at <= now()->addMinutes(10)->toDateTimeString()) {
             return ['state'=>'delayed','code'=>null];

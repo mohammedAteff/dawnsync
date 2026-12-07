@@ -5,6 +5,9 @@ use App\Scheduling\Tick;
 use Illuminate\Support\Facades\{Artisan,DB,Schedule};
 use PragmaRX\Google2FA\Google2FA;
 Artisan::command('dawn:signin',function (App\Provider\SubscriptionSync $sync) {
+    if (function_exists('proc_open')) {
+        \Illuminate\Support\Facades\Cache::put('signin-worker-seen',now()->timestamp,now()->addMinutes(4));
+    }
     $sync->signIn();
 });
 Artisan::command('dawn:usage',function (App\Provider\SubscriptionSync $sync) {

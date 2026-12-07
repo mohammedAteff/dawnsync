@@ -30,7 +30,8 @@ final class Workspace
         $focus=$schedules->where('account_id',$account?->id);
         $next=$focus->where('status','active')->sortBy('next_at')->first();
         $pending=$focus->firstWhere('status','pending approval');
-        $usage=$account ? DB::table('usage_snapshots')->where('account_id',$account->id)->latest('observed_at')->latest('id')->first() : null;
+        $usage=$account ? DB::table('usage_snapshots')->where('account_id',$account->id)
+            ->when($account->codex_profile,fn($q)=>$q->where('source','codex'))->latest('observed_at')->latest('id')->first() : null;
         $binding=DB::table('telegram_bindings')->where('user_id',$u->id)->first();
         $state=DB::table('service_state')->first();
         $jobs=DB::table('jobs as j')->join('accounts as a','a.id','=','j.account_id')
@@ -55,7 +56,8 @@ final class Workspace
         $installation=in_array($page,['dashboard','settings'],true) && Telegram::webhookUrl()
             ? DB::table('telegram_installation')->firstOrFail(['manager_id','username','transport']) : null;
         $personal = DB::table('personal_bots')->where('user_id',$u->id)->first(['id','username','enabled']);
-        return view($page,compact('personal','u','accounts','account','schedules','schedule','schedulePages','next','pending','usage','binding','state','latest','history','receipt','filter','delivery','installation'));
+        $cards = $page === 'accounts' ? AccountCards::data($u,$accounts,$schedules) : [];
+        return view($page,compact('cards','personal','u','accounts','account','schedules','schedule','schedulePages','next','pending','usage','binding','state','latest','history','receipt','filter','delivery','installation'));
     }
     public function account(Request $r)
     {
@@ -66,7 +68,7 @@ final class Workspace
             abort_if(DB::table('accounts')->where('user_id',$r->user()->id)->count()>=50,422,'Account limit reached.');
             return DB::table('accounts')->insertGetId($d+['user_id'=>$r->user()->id,'created_at'=>now(),'updated_at'=>now()]);
         });
-        return redirect('/accounts?account='.$id)->with('status','Account added.');
+        return redirect('/accounts?account='.$id.'#account-'.$id)->with('status','Account added.');
     }
     private function uniqueNickname(int $owner, string $name, ?int $except = null): void
     {
@@ -101,6 +103,7 @@ final class Workspace
                 return;
             }
             if ($action==='usage') {
+                abort_if($a->codex_profile,409,'This account now syncs usage automatically.');
                 $d=$r->validate(['short_remaining'=>'nullable|required_without:weekly_remaining|integer|between:0,100','weekly_remaining'=>'nullable|required_without:short_remaining|integer|between:0,100','observed_at'=>'required|date_format:Y-m-d\TH:iP|before_or_equal:now']);
                 $d['observed_at']=\Illuminate\Support\Carbon::parse($d['observed_at'])->utc();
                 DB::table('usage_snapshots')->insert($d+['account_id'=>$id]); return;
@@ -116,7 +119,7 @@ final class Workspace
                     abort_unless($a->codex_profile && hash_equals(hash('sha256',$a->codex_profile),$r->string('enrollment')->toString()),409);
                     Subscription::queue($id,$a->user_id);
                 }
-                $q->update(['auto_warmup'=>false,'sync_issue'=>null,'codex_profile'=>null,'codex_identity'=>null,'usage_due'=>null,'usage_status'=>null]);
+                $q->update(['subscription_key'=>null,'auto_warmup'=>false,'sync_issue'=>null,'codex_profile'=>null,'codex_identity'=>null,'usage_due'=>null,'usage_status'=>null]);
                 DB::table('usage_snapshots')->where(['account_id'=>$id,'source'=>'codex'])->delete();
                 foreach (DB::table('schedules')->where(['user_id'=>$r->user()->id,'account_id'=>$id])->lockForUpdate()->get() as $plan) {
                     if ((json_decode($plan->rule,true)['operation']??'')==='codex' && !in_array($plan->status,['finished','cancelled'],true)) {
@@ -135,7 +138,7 @@ final class Workspace
             abort_unless(in_array($action,['pause','resume']),404); $q->update(['paused'=>$action==='pause']);
             if ($action==='pause') DB::table('schedules')->where(['account_id'=>$id,'status'=>'active'])->update(['status'=>'paused','change_number'=>DB::raw('change_number + 1')]);
         },3);
-        if ($action==='reconnect') return redirect('/accounts?account='.$id.'#subscription');
+        if ($action==='reconnect') return redirect('/accounts?account='.$id.'#account-'.$id);
         if ($action==='telegram') return back()->with('status','Account alerts and commands saved.');
         return redirect('/accounts?account='.($action==='delete'?'':$id))->with('status','Account updated.');
     }
