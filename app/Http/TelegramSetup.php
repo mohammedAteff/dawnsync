@@ -72,6 +72,7 @@ final class TelegramSetup
         if (!$oldId && DB::table('telegram_bindings')->whereNotNull('sender')->exists()) {
             $this->invalid('Existing chat links have no verified bot identity. Unlink those chats before connecting a new bot.');
         }
+        if (DB::table('personal_bots')->where('bot_id',$me['id'])->exists()) $this->invalid('Choose a dedicated bot.');
         if ($error=Telegram::registrationConflict($url,$token)) $this->invalid($error);
 
         [$accepted,$result]=Telegram::call('setWebhook',['url'=>$url,'secret_token'=>Telegram::webhookSecret($token),

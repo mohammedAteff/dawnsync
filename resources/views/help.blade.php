@@ -3,14 +3,13 @@
 @section('content')<h1>Help & privacy</h1>
     <section>
         <h2>Schedule your first warm-up</h2>
-        <p>Add a manual account, choose its warm-up and wake-up times, then preview the dates and select
+        <p>Add an account and select <strong>Connect ChatGPT</strong>. Finish sign-in on OpenAI, select <strong>Automate warm-ups</strong>, choose your times, preview the dates and select
             <strong>Approve and save</strong>. An active server cron can post the warm-up while your device is
             off.</p>
     </section>
     <section>
         <h2>Read the result</h2>
-        <p>Activity shows the morning brief for a completed subscription warm-up or the result of a notification-only plan. Telegram delivery has a separate status. Check
-            provider usage yourself and record the observation time in Accounts. An overdue heartbeat needs the
+        <p>Activity shows the morning brief for a completed subscription warm-up or the result of a notification-only plan. Telegram delivery has a separate status. Connected accounts refresh usage every 15 minutes. You can record usage manually for other accounts. An overdue heartbeat needs the
             hosting operator’s attention.</p>
     </section>
     <section>

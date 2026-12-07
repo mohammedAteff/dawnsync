@@ -54,7 +54,7 @@ final class Identity
             throw ValidationException::withMessages(['remaining_minutes'=>'Time remaining must fit within your estimated window.']);
         $u=$r->user(); $u->fill($d);
         $prefs=array_intersect_key($d,array_flip(['theme','clock','time','wake']));
-        if (Telegram::webhookUrl()) {
+        if (Telegram::webhookUrl() && ($r->has('telegram_preferences') || DB::table('telegram_bindings')->where('user_id',$u->id)->exists()) && !DB::table('personal_bots')->where('user_id',$u->id)->exists()) {
             foreach (['commands','controls','reminder','attention','schedule','service'] as $key) $prefs[$key]=$r->boolean($key);
         }
         $u->preferences=array_merge($u->preferences??[],$prefs,$estimate); $u->save();

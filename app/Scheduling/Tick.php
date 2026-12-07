@@ -45,6 +45,7 @@ final class Tick
             $ids=DB::table($table)->where($field,'<',$cutoff)->orderBy('id')->limit(500)->pluck('id');
             DB::table($table)->whereIn('id',$ids)->delete();
         }
+        DB::table('bot_updates')->where('received_at','<',$cutoff)->limit(500)->delete();
         DB::table('confirmations')->where('expires_at','<',now())->limit(500)->delete();
         DB::table('plan_receipts')->where('expires_at','<',now())->limit(500)->delete();
         DB::table('telegram_bindings')->whereNull('confirmed_at')->where('expires_at','<',now())->limit(500)->delete();

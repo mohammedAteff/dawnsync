@@ -26,8 +26,9 @@
                 @endif
             </div>
             @if ($a->id === $account?->id)
+                @include('subscription')
                 @if ($a->codex_profile)
-                    <form method="post" action="/accounts/{{ $a->id }}/warm-up">@csrf
+                    <form class="actions" method="post" action="/accounts/{{ $a->id }}/warm-up">@csrf
                         <input type="hidden" name="intent" value="{{ \App\Scheduling\WarmUps::intent($a) }}">
                         <p class="meta">Reviewed enrollment · {{ substr(hash('sha256',$a->codex_profile),0,10) }}</p>
                         <button class="primary" @disabled($a->paused || $state->maintenance || $state->claims_paused)>Send warm-up</button>
@@ -37,10 +38,11 @@
                     <form class="actions" method="post" action="/accounts/{{ $a->id }}/disconnect">@csrf
                     <label>Current password<input type="password" name="current_password" autocomplete="current-password" required></label>
                     <button>Disconnect and pause Codex plans</button></form></details>
-                @else
-                    <details><summary>Connect ChatGPT subscription (host operator)</summary><p>On the DawnSync host, run <code>php artisan dawn:connect {{ $u->username }} {{ $a->id }}</code>. Sign in to the intended ChatGPT account using the device link, then reload Accounts.</p></details>
                 @endif
                 @include('usage')
+                @if(\App\Domains\Notifications\Telegram::webhookUrl())
+                    <div class="actions"><a class="button" href="/telegram?tab=accounts#{{ $personal ? 'account-'.$a->id : 'connection' }}">Telegram alerts & commands</a></div>
+                @endif
                 @if ($latest)
                     <p class="small">Latest run · <a href="/activity?job={{ $latest->id }}">Job #{{ $latest->id }}</a> · {{ ucfirst($latest->status) }}</p>
                 @endif

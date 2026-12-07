@@ -5,10 +5,10 @@ Build on a trusted machine using PHP/Composer, Node 24/npm and Python 3.11+. Run
 1. Extract the ZIP into a versioned private directory. Point the domain document root to its public directory, or put a copy of the public files in public_html. For the copy layout replace public_html/index.php with a PHP front controller that requires the private release’s public/index.php by absolute path. Keep the private release’s own public/build manifest and assets present for Vite lookups. Place .htaccess with the public files.
 2. Create a MySQL-compatible database and account scoped to that database. Copy the environment example to a private .env. Set APP_ENV=production, APP_DEBUG=false, APP_URL to the HTTPS origin, SESSION_SECURE_COOKIE=true, DB_CONNECTION=mysql, DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME and DB_PASSWORD. Enter the measured DAWNSYNC_CRON_MINUTES. Use the same protected configuration across web and cron.
 3. Generate APP_KEY once using `php artisan key:generate --force`. Protect and back up that key. Run `php artisan migrate --force`, `php artisan dawn:owner USERNAME`, `php artisan config:cache`, `php artisan view:cache` and `php artisan dawn:preflight`. Set least-privilege file ownership and allow PHP to write storage and bootstrap/cache. Bootstrap output belongs in the operator’s private password manager.
-4. In hPanel create one **Custom** cron entry. Use the actual CLI PHP binary and private artisan path. For example:
+4. In hPanel create one **Custom** cron entry. Use the private worker path and verify the PHP binary in the script. This replaces any previous scheduler job. See [Codex setup](INTEGRATION_FEASIBILITY.md) for the native CLI requirement.
 
 ```sh
-/absolute/path/to/php /home/ACCOUNT/domains/DOMAIN/private/dawnsync/current/artisan schedule:run
+/bin/bash /home/ACCOUNT/domains/DOMAIN/private/dawnsync/current/bin/dawn-cron
 ```
 
 Choose each minute if supported, otherwise the measured interval. Approve a near-future daily notification and sign out. Observe two advancing completed ticks, exactly one due dashboard post and one recurrence advance. Verify the Telegram receipt separately when configured. A stopped server cannot alert about itself until recovery.

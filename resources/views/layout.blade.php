@@ -25,7 +25,7 @@
         </div>
         @auth<nav aria-label="Primary">
                 <div class="bar nav">
-                    @foreach (['Dashboard' => '/', 'Accounts' => '/accounts', 'Scheduler' => '/scheduler', 'Activity' => '/activity', 'Settings' => '/settings'] as $label => $path)
+                    @foreach (['Dashboard' => '/', 'Accounts' => '/accounts', 'Scheduler' => '/scheduler', 'Activity' => '/activity', ...(\App\Domains\Notifications\Telegram::webhookUrl() ? ['Telegram'=>'/telegram'] : []), 'Settings' => '/settings'] as $label => $path)
                         <a href="{{ $path }}"
                             @if (request()->getPathInfo() === $path) aria-current="page" @endif>{{ $label }}</a>
                     @endforeach

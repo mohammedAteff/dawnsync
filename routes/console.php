@@ -4,6 +4,12 @@ use App\Identity\Codes;
 use App\Scheduling\Tick;
 use Illuminate\Support\Facades\{Artisan,DB,Schedule};
 use PragmaRX\Google2FA\Google2FA;
+Artisan::command('dawn:signin',function (App\Provider\SubscriptionSync $sync) {
+    $sync->signIn();
+});
+Artisan::command('dawn:usage',function (App\Provider\SubscriptionSync $sync) {
+    $sync->refresh();
+});
 Artisan::command('dawn:tick',function (Tick $tick) {
     $tick->cycle();
     $this->info('Tick completed at '.now()->toIso8601String());
@@ -73,7 +79,7 @@ Artisan::command('dawn:preflight',function () {
     $state=($checks['schema']??false)?DB::table('service_state')->first():null;
     $checks['recent completed cron tick']=$state && Tick::healthy($state);
     $this->line(($checks['recent completed cron tick']?'PASS ':'CHECK ').'recent completed cron tick');
-    $binary=config('dawn.codex_binary') ?: (new \Symfony\Component\Process\ExecutableFinder)->find('codex');
+    $binary=app(\App\Provider\CodexClient::class)->binary();
     $this->line((function_exists('proc_open') && $binary && is_executable($binary)?'AVAILABLE ':'CHECK ').
         'optional native Codex execution (CLI executable and proc_open)');
     $this->line('Verify two advancing completed ticks and one actual signed-out due post using the deployed cron entry.');

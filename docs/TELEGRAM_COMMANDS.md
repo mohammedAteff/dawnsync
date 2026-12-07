@@ -1,5 +1,9 @@
 # Telegram command and event map
 
+Personal bots offer /help, /accounts, /status, /usage, /next, /last, /jobs, /errors and /health. Use /accounts to choose an account. Enable /warmup, /pause and /resume individually under Commands and allow controls on the account. Confirm each action in the verified private chat.
+
+## Legacy shared bot
+
 The command catalog in app/Domains/Notifications/Bot.php controls eligible commands and help text. Use a private bot chat. The webhook records incoming updates and queues replies. A reply can take one or more host ticks.
 
 | Command | Permission and output |

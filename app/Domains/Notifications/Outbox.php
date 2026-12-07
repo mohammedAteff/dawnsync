@@ -7,16 +7,32 @@ use Throwable;
 
 final class Outbox
 {
-    public static function event(User $user, string $category, string $text, string $key, ?object $schedule=null, array $buttons=[], ?string $digest=null): void
+    public static function event(User $user, string $category, string $text, string $key, ?object $schedule=null, array $buttons=[], ?string $digest=null, ?int $accountId=null): void
     {
-        if ($user->suspended || !self::enabled($user,$category)) return;
+        if ($user->suspended) return;
         $binding = DB::table('telegram_bindings')->where('user_id',$user->id)->whereNotNull('confirmed_at')->first();
-        if (!$binding) return;
+        $accountId ??= $schedule->account_id ?? null;
+        if (!$binding || !self::permitted($user,$binding,$category,$accountId)) return;
         $stamp = now($user->timezone)->format('Y-m-d H:i T');
-        DB::table('outbox')->insertOrIgnore(['binding_id'=>$binding->id,'schedule_id'=>$schedule?->id,'version'=>$schedule?->version,
+        DB::table('outbox')->insertOrIgnore(['binding_id'=>$binding->id,'account_id'=>$accountId,'schedule_id'=>$schedule?->id,'version'=>$schedule?->version,
             'change_number'=>$category==='schedule'?$schedule?->change_number:null,'category'=>$category,'event_key'=>$key,'message'=>"$stamp\n".mb_substr($text,0,3800),'available_at'=>now(),'status'=>'queued',
             'keyboard'=>$buttons?json_encode(['inline_keyboard'=>$buttons],JSON_THROW_ON_ERROR):null,'confirmation_digest'=>$digest]);
     }
+    public static function permitted(User $user,object $binding,string $category,?int $accountId): bool
+    {
+        if (!$binding->bot_scope) return self::enabled($user,$category);
+        if (!DB::table('personal_bots')->where(['id'=>$binding->bot_scope,'user_id'=>$user->id,'enabled'=>true])->exists()) return false;
+        if (!$accountId) return in_array($category,['commands','controls','test','service'],true);
+        $account = DB::table('accounts')->where(['id'=>$accountId,'user_id'=>$user->id])->first(['telegram_options']);
+        return $account && self::option($account,$category);
+    }
+
+    public static function option(object $account,string $key): bool
+    {
+        $options = json_decode($account->telegram_options ?? '{}',true);
+        return $options[$key] ?? in_array($key,['commands','reminder','attention','schedule'],true);
+    }
+
     public static function enabled(User $u,string $category): bool
     {
         if ($category === 'admin_reply') return $u->admin && self::enabled($u,'commands');
@@ -42,8 +58,7 @@ final class Outbox
                 ->update(['outcome'=>'uncertain','finished_at'=>now()]);
             self::operatorAlert('lease','A delivery was interrupted. Review uncertain deliveries in Administration.');
         },3);
-        $token=Telegram::token();
-        if (!$token) return;
+        if (!Telegram::webhookUrl()) return;
         $end = microtime(true)+8;
         for ($n=0; $n<6 && microtime(true)<$end; $n++) {
             $claim = DB::transaction(function () use ($eventKey) {
@@ -52,7 +67,8 @@ final class Outbox
                 if (!$row) return null;
                 $binding = DB::table('telegram_bindings')->where('id',$row->binding_id)->whereNotNull('confirmed_at')->lockForUpdate()->first();
                 $u = $binding ? User::whereKey($binding->user_id)->lockForUpdate()->first() : null;
-                $valid = $u && !$u->suspended && self::enabled($u,$row->category);
+                $token = $binding ? Telegram::forBinding($binding) : null;
+                $valid = $token && $u && !$u->suspended && self::permitted($u,$binding,$row->category,$row->account_id);
                 if ($valid && preg_match('~^codex-(\d+)$~D',$row->event_key,$match)) {
                     $valid=DB::table('jobs as j')->join('accounts as a','a.id','=','j.account_id')
                         ->where(['j.id'=>$match[1],'a.user_id'=>$u->id])->exists();
@@ -77,11 +93,11 @@ final class Outbox
                 }
                 DB::table('outbox')->where('id',$row->id)->update(['status'=>'sending','attempts'=>$row->attempts+1,'available_at'=>now()->addSeconds(45)]);
                 DB::table('delivery_attempts')->insert(['outbox_id'=>$row->id,'number'=>$row->attempts+1,'started_at'=>now()]);
-                return [$row,$binding->chat];
+                return [$row,$binding->chat,$token];
             },3);
             if ($claim===null) break;
             if ($claim===false) continue;
-            [$row,$chat]=$claim;
+            [$row,$chat,$token]=$claim;
             $result=['status'=>'uncertain','finished_at'=>now()];
             try {
                 $payload=['chat_id'=>$chat,'text'=>$row->message];
@@ -97,6 +113,8 @@ final class Outbox
             DB::transaction(function () use ($row,$result) {
                 $changed = DB::table('outbox')->where(['id'=>$row->id,'status'=>'sending'])->update($result);
                 if ($changed && $row->confirmation_digest && $result['status']==='delivered') {
+                    DB::table('telegram_bindings')->where(['id'=>$row->binding_id,'warm_digest'=>$row->confirmation_digest])
+                        ->whereNotNull('warm_intent')->update(['warm_expires'=>now()->addMinutes(5)]);
                     DB::table('confirmations')->where(['digest'=>$row->confirmation_digest,'binding_id'=>$row->binding_id])
                         ->whereNull('activated_at')->where('expires_at','>',now())->update(['activated_at'=>now(),'expires_at'=>now()->addMinutes(5)]);
                 }

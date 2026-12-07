@@ -26,9 +26,10 @@
                 <label>Default estimated window (minutes)<input type="number" min="1" max="1440" name="window_minutes" value="{{ old('window_minutes',$u->preferences['window_minutes']??'') }}"></label>
                 <label>Default time remaining at wake-up (minutes)<input type="number" min="0" max="1440" name="remaining_minutes" value="{{ old('remaining_minutes',$u->preferences['remaining_minutes']??60) }}"></label>
             </div>
-            @if($installation)
+            @if($installation && !$personal && ($binding || \App\Domains\Notifications\Telegram::canManage($u,$installation)))
             <fieldset>
                 <legend>Telegram preferences</legend>
+                <input type="hidden" name="telegram_preferences" value="1">
                 <div class="fields">
                     @foreach (['commands' => 'Read commands', 'controls' => 'Schedule controls', 'reminder' => 'Warm-up notifications', 'attention' => 'Action required', 'schedule' => 'Schedule changes', 'service' => 'Service alerts'] as $key => $label)
                         <label class="inline"><input type="checkbox" name="{{ $key }}" value="1"
@@ -45,7 +46,10 @@
         @if(!$installation)
             <p>Telegram is off on this site. Warm-ups still appear on your dashboard.</p>
             <p>Connect your bot in Settings on the hosted HTTPS website.</p>
+        @elseif($personal || (!$binding && !\App\Domains\Notifications\Telegram::canManage($u,$installation)))
+            <a class="button primary" href="/telegram?tab=accounts">{{ $personal ? 'Manage Telegram' : 'Connect your own bot' }}</a>
         @else
+            <div class="actions"><a class="button primary" href="/telegram?tab=accounts">Personal bot settings</a></div>
             @if($installation->username)
                 @if($installation->transport==='webhook')
                     <p class="ok">Connected to {{ '@'.$installation->username }}.</p>

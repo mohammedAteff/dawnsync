@@ -54,7 +54,8 @@ final class Workspace
             ->whereIn('event_key',['job-'.$latest->id,'codex-'.$latest->id])->first():null;
         $installation=in_array($page,['dashboard','settings'],true) && Telegram::webhookUrl()
             ? DB::table('telegram_installation')->firstOrFail(['manager_id','username','transport']) : null;
-        return view($page,compact('u','accounts','account','schedules','schedule','schedulePages','next','pending','usage','binding','state','latest','history','receipt','filter','delivery','installation'));
+        $personal = DB::table('personal_bots')->where('user_id',$u->id)->first(['id','username','enabled']);
+        return view($page,compact('personal','u','accounts','account','schedules','schedule','schedulePages','next','pending','usage','binding','state','latest','history','receipt','filter','delivery','installation'));
     }
     public function account(Request $r)
     {
@@ -80,6 +81,14 @@ final class Workspace
         DB::transaction(function () use ($r,$id,$action) {
             $q=DB::table('accounts')->where(['id'=>$id,'user_id'=>$r->user()->id]);
             $a=(clone $q)->lockForUpdate()->firstOrFail();
+            if ($action==='telegram') {
+                $options = [];
+                foreach (['started','reminder','attention','schedule','usage','commands','controls'] as $key) {
+                    $options[$key] = $r->boolean($key);
+                }
+                $q->update(['telegram_options'=>json_encode($options)]);
+                return;
+            }
             if ($action==='usage') {
                 $d=$r->validate(['short_remaining'=>'nullable|required_without:weekly_remaining|integer|between:0,100','weekly_remaining'=>'nullable|required_without:short_remaining|integer|between:0,100','observed_at'=>'required|date_format:Y-m-d\TH:iP|before_or_equal:now']);
                 $d['observed_at']=\Illuminate\Support\Carbon::parse($d['observed_at'])->utc();
@@ -92,7 +101,8 @@ final class Workspace
                     DB::afterCommit(fn()=>\Illuminate\Support\Facades\File::deleteDirectory($dir));
                 }
                 if ($action==='delete') { $q->delete(); return; }
-                $q->update(['codex_profile'=>null]);
+                $q->update(['codex_profile'=>null,'codex_identity'=>null,'usage_due'=>null,'usage_status'=>null]);
+                DB::table('usage_snapshots')->where(['account_id'=>$id,'source'=>'codex'])->delete();
                 foreach (DB::table('schedules')->where(['user_id'=>$r->user()->id,'account_id'=>$id])->lockForUpdate()->get() as $plan) {
                     if ((json_decode($plan->rule,true)['operation']??'')==='codex' && !in_array($plan->status,['finished','cancelled'],true)) {
                         DB::table('schedules')->where('id',$plan->id)->update(['status'=>'pending approval','approved_version'=>null,'version'=>$plan->version+1]);
@@ -105,6 +115,7 @@ final class Workspace
             abort_unless(in_array($action,['pause','resume']),404); $q->update(['paused'=>$action==='pause']);
             if ($action==='pause') DB::table('schedules')->where(['account_id'=>$id,'status'=>'active'])->update(['status'=>'paused','change_number'=>DB::raw('change_number + 1')]);
         },3);
+        if ($action==='telegram') return back()->with('status','Account alerts and commands saved.');
         return redirect('/accounts?account='.($action==='delete'?'':$id))->with('status','Account updated.');
     }
     public function draft(Request $r)
@@ -136,13 +147,17 @@ final class Workspace
     public function link(Request $r,string $action)
     {
         $u=$r->user();
-        if ($u->admin) abort_unless($r->session()->get('mfa_until',0)>time(),403,'Verify operator access first.');
+        $personal=DB::table('personal_bots')->where('user_id',$u->id)->first(['id','enabled']);
+        if (!$personal && $u->admin) abort_unless($r->session()->get('mfa_until',0)>time(),403,'Verify operator access first.');
         $code=bin2hex(random_bytes(16));
-        $menuKey=DB::transaction(function () use ($u,$action,$code) {
-            User::whereKey($u->id)->lockForUpdate()->firstOrFail();
+        $menuKey=DB::transaction(function () use ($u,$action,$code,$personal) {
+            User::whereKey($u->id)->where('suspended',false)->lockForUpdate()->firstOrFail();
             $q=DB::table('telegram_bindings')->where('user_id',$u->id);
-            if ($action==='unlink') { $q->delete(); return; }
-            abort_unless(\App\Domains\Notifications\Telegram::ready(),409,'The installation bot has not been configured.');
+            if ($action==='unlink') { $q->where('bot_scope',$personal?->id ?? 0)->delete(); return; }
+            $scope = DB::table('personal_bots')->where('user_id',$u->id)->lockForUpdate()->first(['id','enabled']);
+            abort_unless(Telegram::webhookUrl() && ($scope ? $scope->enabled : Telegram::ready()),409);
+            abort_unless($scope?->id === $personal?->id,409);
+            $q->where('bot_scope',$scope?->id ?? 0);
             if ($action==='confirm') {
                 abort_unless($q->whereNull('confirmed_at')->whereNotNull('sender')->where('expires_at','>',now())->update(['confirmed_at'=>now(),'code_hash'=>null]),409,'Link request expired.');
                 $binding=DB::table('telegram_bindings')->where('user_id',$u->id)->firstOrFail();
@@ -152,10 +167,10 @@ final class Workspace
             }
             abort_unless($action==='start',404);
             abort_if((clone $q)->whereNotNull('confirmed_at')->exists(),409,'Unlink your current chat first.');
-            $q->delete(); DB::table('telegram_bindings')->insert(['user_id'=>$u->id,'code_hash'=>hash('sha256',$code),'expires_at'=>now()->addMinutes(10)]);
+            $q->delete(); DB::table('telegram_bindings')->insert(['user_id'=>$u->id,'bot_scope'=>$scope?->id ?? 0,'code_hash'=>hash('sha256',$code),'expires_at'=>now()->addMinutes(10)]);
         });
-        if ($menuKey && DB::table('telegram_installation')->value('bot_id')) app(\App\Domains\Notifications\Outbox::class)->drain($menuKey);
+        if ($menuKey && ($personal || DB::table('telegram_installation')->value('bot_id'))) app(\App\Domains\Notifications\Outbox::class)->drain($menuKey);
         if ($action==='start') return redirect('/settings/telegram/link')->with('telegram_link_code',$code);
-        return redirect('/settings#telegram')->with('status','Telegram binding updated.');
+        return redirect($personal ? '/telegram?tab=accounts' : '/settings#telegram')->with('status','Telegram binding updated.');
     }
 }

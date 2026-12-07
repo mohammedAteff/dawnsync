@@ -1,4 +1,12 @@
-# Connect Telegram from Settings
+# Personal Telegram bots
+
+Each DawnSync user can connect one dedicated bot without operator approval on the hosted HTTPS site. In Telegram, open Bot & accounts, paste a BotFather token and connect. Open the private chat, press Start, then confirm it on DawnSync. Send a labeled test and check Delivery history. Tokens are encrypted with the Laravel application key. Keep that key private and backed up.
+
+Choose alerts and permissions separately for each account. Under Commands, select the commands to allow, save and publish the menu. In Telegram send /help, then /accounts to switch accounts. A warm-up or schedule change also needs controls enabled for the account and a fresh confirmation. Pausing the bot suspends private commands and notifications. Removing it clears its chat and delivery history.
+
+## Legacy shared installation
+
+These instructions apply only to sites retaining the older shared integration.
 
 On a fresh hosted installation, run `php artisan dawn:owner USERNAME` in a private terminal. Sign in as that operator and verify MFA before opening Settings.
 

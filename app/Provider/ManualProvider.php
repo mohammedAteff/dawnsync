@@ -3,6 +3,6 @@ namespace App\Provider;
 final class ManualProvider
 {
     public const NAME = 'Manual record';
-    public const AVAILABILITY = 'Record usage manually. Connect a ChatGPT subscription to send a Codex warm-up and read its morning brief in Activity.';
+    public const AVAILABILITY = 'Add a nickname, then sign in with ChatGPT to sync usage and schedule warm-ups.';
     public function capabilities(): array { return ['reminder','manual_usage']; }
 }

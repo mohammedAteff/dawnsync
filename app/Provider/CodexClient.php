@@ -15,13 +15,21 @@ class CodexClient
         return storage_path('app/private/codex/'.$profile);
     }
 
+    public function binary(): ?string
+    {
+        $hosted = base_path('../bin/codex-0.174.0');
+        return config('dawn.codex_binary') ?: (is_file($hosted) ? $hosted : (new ExecutableFinder)->find('codex'));
+    }
+
     public function process(string $profile,array $args,string $cwd): Process
     {
-        $binary=config('dawn.codex_binary') ?: (new ExecutableFinder)->find('codex');
+        $binary = $this->binary();
         if (!$binary || !is_file($binary)) throw new \RuntimeException('Install the official Codex CLI and set DAWNSYNC_CODEX_BINARY.');
         $env=[];
         $allowed=['PATH','SYSTEMROOT','WINDIR','COMSPEC','PATHEXT','TMP','TEMP','TMPDIR','LANG','LC_ALL','SSL_CERT_FILE','SSL_CERT_DIR'];
         foreach (array_keys(getenv()+$_ENV+$_SERVER) as $key) if (!in_array(strtoupper($key),$allowed,true)) $env[$key]=false;
+        $env['TOKIO_WORKER_THREADS']='2';
+        $env['RAYON_NUM_THREADS']='1';
         $env['CODEX_HOME']=$this->directory($profile);
         $env['HOME']=$env['USERPROFILE']=$env['CODEX_HOME'];
         return new Process([$binary,'-c','cli_auth_credentials_store="file"','-c','forced_login_method="chatgpt"',...$args],$cwd,$env);

@@ -3,6 +3,7 @@ use App\Http\{Admin,Identity,Workspace};
 use App\Domains\Notifications\Bot;
 use Illuminate\Support\Facades\Route;
 Route::post('/telegram/webhook',Bot::class);
+Route::post('/telegram/webhook/{botId}',Bot::class)->whereNumber('botId');
 Route::middleware('guest')->group(function () {
     foreach (['login','register','recover'] as $page) {
         Route::view('/'.$page,'identity',['page'=>$page])->name($page);
@@ -12,8 +13,15 @@ Route::middleware('guest')->group(function () {
 Route::middleware(['auth','current'])->group(function () {
     Route::get('/',[Workspace::class,'page'])->name('dashboard');
     Route::get('/{page}',[Workspace::class,'page'])->whereIn('page',['accounts','scheduler','activity','settings','help']);
+    Route::get('/telegram',[App\Http\PersonalTelegram::class,'page']);
+    Route::post('/telegram/connect',[App\Http\PersonalTelegram::class,'connect'])->middleware('throttle:5,1');
+    Route::post('/telegram/{action}',[App\Http\PersonalTelegram::class,'manage'])
+        ->whereIn('action',['test','commands','menu','switch','remove'])->middleware('throttle:12,1');
     Route::post('/logout',[Identity::class,'logout']);
     Route::post('/accounts',[Workspace::class,'account']);
+    Route::get('/accounts/{id}/subscription',[App\Http\Subscription::class,'progress'])->whereNumber('id');
+    Route::post('/accounts/{id}/subscription/{action}',[App\Http\Subscription::class,'change'])
+        ->whereNumber('id')->whereIn('action',['connect','cancel','refresh'])->middleware('throttle:10,1');
     Route::post('/accounts/{id}/warm-up',[Workspace::class,'warm'])->whereNumber('id')->middleware('throttle:6,1');
     Route::post('/accounts/{id}/{action}',[Workspace::class,'updateAccount'])->whereNumber('id');
     Route::post('/scheduler',[Workspace::class,'draft']);

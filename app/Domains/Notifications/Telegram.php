@@ -53,6 +53,19 @@ final class Telegram
         return null;
     }
 
+    public static function personalSecret(#[\SensitiveParameter] string $token): string
+    {
+        return hash_hmac('sha256','personal-webhook|'.$token,config('app.key'));
+    }
+
+    public static function forBinding(object $binding): ?string
+    {
+        if (!self::webhookUrl()) return null;
+        if (!$binding->bot_scope) return self::token();
+        $token = DB::table('personal_bots')->where(['id'=>$binding->bot_scope,'user_id'=>$binding->user_id,'enabled'=>true])->value('token');
+        return $token ? Crypt::decryptString($token) : null;
+    }
+
     public static function ready(): bool
     {
         return (bool)self::token();

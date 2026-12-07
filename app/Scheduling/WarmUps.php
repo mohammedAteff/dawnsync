@@ -51,7 +51,8 @@ final class WarmUps
         $deadline=microtime(true)+35;
         foreach ($due as $id) {
             if (microtime(true)>=$deadline) break;
-            $this->send($id);
+            $profile = DB::table('jobs')->where('id',$id)->value('enrollment');
+            \Illuminate\Support\Facades\Cache::lock('codex-profile-'.$profile,90)->get(fn()=>$this->send($id));
         }
     }
 
@@ -84,6 +85,9 @@ final class WarmUps
                 }
             }
             DB::table('jobs')->where('id',$id)->update(['dispatch_target'=>$target,'status'=>'running','started_at'=>now(),'attempts'=>1,'result'=>'Awaiting Codex response.']);
+            if (DB::table('personal_bots')->where('user_id',$u->id)->exists()) {
+                Outbox::event($u,'started',"$a->nickname · Warm-up #$id started.",'started-'.$id,accountId:$a->id);
+            }
             return [$a,$job->wake_at];
         },3);
         if (!$claim) return;
@@ -94,7 +98,9 @@ final class WarmUps
         DB::transaction(function () use ($id,$account,$status,$message,$brief) {
             $changed=DB::table('jobs')->where(['id'=>$id,'status'=>'running'])->update(['status'=>$status,'result'=>$message,'brief'=>$brief,'finished_at'=>now()]);
             if ($changed && ($owner=User::find($account->user_id))) {
-                Outbox::event($owner,$status==='completed'?'reminder':'attention',"$account->nickname · Warm-up #$id · $message",'codex-'.$id);
+                DB::table('accounts')->where(['id'=>$account->id,'user_id'=>$owner->id,'codex_profile'=>$account->codex_profile])
+                    ->update(['usage_due'=>now()]);
+                Outbox::event($owner,$status==='completed'?'reminder':'attention',"$account->nickname · Warm-up #$id · $message",'codex-'.$id,accountId:$account->id);
             }
         },3);
     }

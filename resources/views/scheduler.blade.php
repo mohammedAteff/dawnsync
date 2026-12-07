@@ -27,8 +27,8 @@
                         </select>
                     </label>
                     <label>Action<select name="operation">
-                        <option value="notification" @selected(old('operation',$r['operation']??'notification')==='notification')>Notify me only</option>
-                        <option value="codex" @selected(old('operation',$r['operation']??'notification')==='codex')>Send Codex warm-up</option>
+                        <option value="notification" @selected(old('operation',$r['operation']??($account?->codex_profile && request('action')==='codex' ? 'codex' : 'notification'))==='notification')>Notify me only</option>
+                        <option value="codex" @selected(old('operation',$r['operation']??($account?->codex_profile && request('action')==='codex' ? 'codex' : 'notification'))==='codex')>Send Codex warm-up</option>
                     </select></label>
                     <label>Repeat<select name="recurrence" x-model="recurrence">
                             @foreach (['daily' => 'Every day', 'once' => 'One night', 'selected' => 'Selected wake-up days', 'split' => 'Different working and weekend times'] as $key => $name)

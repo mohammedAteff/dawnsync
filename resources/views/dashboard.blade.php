@@ -80,13 +80,13 @@
         </section>
     @endif
     @if ($installation)
-        @php($ready = \App\Domains\Notifications\Telegram::ready())
-        @php($canManage = \App\Domains\Notifications\Telegram::canManage($u, $installation))
+        @php($ready = $personal || ($binding && \App\Domains\Notifications\Telegram::ready()))
+
         <section class="row">
             <div>
                 <h2>Telegram</h2>
                 @if (!$ready)
-                    <p>{{ $canManage ? 'No bot configured.' : 'The site owner needs to connect a bot first.' }}</p>
+                    <p>Connect your own bot to receive alerts.</p>
                 @else
                     <p>{{ $binding?->confirmed_at ? 'Private chat linked' : 'Private chat not linked' }}</p>
                     @if ($delivery)
@@ -94,8 +94,10 @@
                     @endif
                 @endif
             </div>
-            @if ($ready || $canManage)
-                <a class="button primary" href="/settings#telegram">{{ !$ready ? 'Set up Telegram' : ($binding?->confirmed_at ? 'Manage Telegram' : 'Link private chat') }}</a>
+            @if ($personal && !$personal->enabled)
+                <a class="button primary" href="/telegram?tab=accounts">Resume bot</a>
+            @else
+                <a class="button primary" href="{{ !$personal && $binding ? '/settings#telegram' : '/telegram?tab=accounts' }}">{{ !$ready ? 'Set up Telegram' : ($binding?->confirmed_at ? 'Manage Telegram' : 'Link private chat') }}</a>
             @endif
         </section>
     @endif
