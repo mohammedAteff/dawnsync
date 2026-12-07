@@ -9,7 +9,7 @@
 <div class="fields">
 <label>Action<select name="operation"><option value="codex" @selected(old('operation',$estimate['operation']??'codex')==='codex')>Send Codex warm-up</option><option value="notification" @selected(old('operation',$estimate['operation']??'codex')==='notification')>Notify me only</option></select></label>
 <label>Wake-up time<input required type="time" name="wake" value="{{ old('wake',$estimate['wake']??$u->preferences['wake']??'08:00') }}"></label>
-<label>Timezone<input required name="timezone" value="{{ old('timezone',$estimate['timezone']??$u->timezone) }}"></label>
+@include('timezone', ['selectedZone'=>old('timezone', $estimate['timezone'] ?? $u->timezone)])
 <label>Estimated window (minutes)<input required type="number" min="1" max="1440" name="window_minutes" placeholder="e.g. 300" value="{{ old('window_minutes',$estimate['window_minutes']??$u->preferences['window_minutes']??'') }}"></label>
 <label>Time remaining at wake-up (minutes)<input required type="number" min="0" max="1440" name="remaining_minutes" value="{{ old('remaining_minutes',$estimate['remaining_minutes']??$u->preferences['remaining_minutes']??60) }}"></label>
 </div>

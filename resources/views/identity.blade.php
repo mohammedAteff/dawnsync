@@ -15,9 +15,8 @@
             @if ($page === 'register')
                 <label>Display name (optional)<input name="display_name"
                         value="{{ old('display_name') }}"></label><label>Email (optional)<input type="email"
-                        name="email" value="{{ old('email') }}"></label><label>Timezone<input required
-                        name="timezone" data-browser-timezone value="{{ old('timezone') }}"
-                        placeholder="Africa/Cairo"></label>
+                        name="email" value="{{ old('email') }}"></label>
+                @include('timezone', ['selectedZone'=>old('timezone'), 'detect'=>true])
             @endif
             @if (in_array($page, ['recover', 'verify']))
                 <label>{{ $page === 'recover' ? 'Recovery code' : 'Authenticator or MFA recovery code' }}<input required

@@ -1,6 +1,7 @@
 <?php
 namespace App\Domains\Notifications;
 use App\Models\User;
+use App\Support\Clock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Throwable;
@@ -13,7 +14,7 @@ final class Outbox
         $binding = DB::table('telegram_bindings')->where('user_id',$user->id)->whereNotNull('confirmed_at')->first();
         $accountId ??= $schedule->account_id ?? null;
         if (!$binding || !self::permitted($user,$binding,$category,$accountId)) return;
-        $stamp = now($user->timezone)->format('Y-m-d H:i T');
+        $stamp = Clock::telegram(now(), $user);
         DB::table('outbox')->insertOrIgnore(['binding_id'=>$binding->id,'account_id'=>$accountId,'schedule_id'=>$schedule?->id,'version'=>$schedule?->version,
             'change_number'=>$category==='schedule'?$schedule?->change_number:null,'category'=>$category,'event_key'=>$key,'message'=>"$stamp\n".mb_substr($text,0,3800),'available_at'=>now(),'status'=>'queued',
             'keyboard'=>$buttons?json_encode(['inline_keyboard'=>$buttons],JSON_THROW_ON_ERROR):null,'confirmation_digest'=>$digest]);
@@ -79,7 +80,7 @@ final class Outbox
                     if ($row->category==='schedule') {
                         $change=$subject->where('s.change_number',$row->change_number)->first(['a.nickname','s.status']);
                         $valid=(bool)$change;
-                        if ($change) $row->message=now($u->timezone)->format('Y-m-d H:i T')."\n$change->nickname · Schedule #$row->schedule_id $change->status.";
+                        if ($change) $row->message=Clock::telegram(now(), $u)."\n$change->nickname · Schedule #$row->schedule_id $change->status.";
                     } else {
                         $valid=$subject->where(['s.approved_version'=>$row->version,'a.paused'=>false])->whereIn('s.status',['active','finished'])->exists();
                     }
@@ -89,7 +90,7 @@ final class Outbox
                     return false;
                 }
                 if (preg_match('~^update-\d+/(status|accounts|jobs|next|last|errors|health)$~D',$row->event_key,$match)) {
-                    $row->message=now($u->timezone)->format('Y-m-d H:i T')."\n".mb_substr(app(Bot::class)->read($u,$match[1]),0,3800);
+                    $row->message=Clock::telegram(now(), $u)."\n".mb_substr(app(Bot::class)->read($u,$match[1]),0,3800);
                 }
                 DB::table('outbox')->where('id',$row->id)->update(['status'=>'sending','attempts'=>$row->attempts+1,'available_at'=>now()->addSeconds(45)]);
                 DB::table('delivery_attempts')->insert(['outbox_id'=>$row->id,'number'=>$row->attempts+1,'started_at'=>now()]);

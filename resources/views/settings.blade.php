@@ -6,10 +6,11 @@
         <h2>Profile & preferences</h2>
         <p class="meta">Signed in as {{ $u->username }}</p>
         <form class="stack" method="post" action="/settings">@csrf<div class="fields">
-                @foreach (['display_name' => 'Display name', 'email' => 'Email (optional)', 'timezone' => 'Timezone'] as $key => $label)
+                @foreach (['display_name' => 'Display name', 'email' => 'Email (optional)'] as $key => $label)
                     <label>{{ $label }}<input type="{{ $key === 'email' ? 'email' : 'text' }}"
-                            name="{{ $key }}" value="{{ old($key, $u->$key) }}" @required($key === 'timezone')></label>
+                            name="{{ $key }}" value="{{ old($key, $u->$key) }}"></label>
                 @endforeach
+                @include('timezone', ['selectedZone'=>old('timezone', $u->timezone)])
                 @foreach (['theme' => ['system', 'light', 'dark'], 'clock' => ['24', '12']] as $key => $options)
                     <label>{{ ucfirst($key) }}<select name="{{ $key }}">
                             @foreach ($options as $option)

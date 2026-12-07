@@ -1,6 +1,7 @@
 <?php
 namespace App\Domains\Notifications;
 use App\Models\User;
+use App\Support\Clock;
 use App\Scheduling\Planner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -245,7 +246,7 @@ final class Bot
             $s->where('account_id',$accountId);
             $jobs->where('j.account_id',$accountId);
         }
-        $local=fn($utc)=>\Illuminate\Support\Carbon::parse($utc,'UTC')->setTimezone($u->timezone)->format('Y-m-d H:i T');
+        $local=fn($utc)=>Clock::telegram($utc, $u);
         if ($cmd==='usage' && $accountId) {
             $account = DB::table('accounts')->where(['id'=>$accountId,'user_id'=>$u->id])->first();
             if (!$account) return 'Account unavailable.';

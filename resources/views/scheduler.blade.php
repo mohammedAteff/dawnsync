@@ -37,8 +37,7 @@
                             @endforeach
                         </select>
                     </label>
-                    <label>Timezone<input name="timezone" required
-                            value="{{ old('timezone', $r['timezone'] ?? $u->timezone) }}"></label>
+                    @include('timezone', ['selectedZone'=>old('timezone', $r['timezone'] ?? $u->timezone)])
                 </div>
                 <div class="fields">
                     @foreach (['time' => 'Warm-up time', 'wake' => 'Wake-up time'] as $key => $label)
@@ -83,7 +82,7 @@
                     class="badge">{{ ucfirst($s->status) }}</strong>
             </div>
             <p>{{ ['once' => 'One night', 'daily' => 'Every day', 'split' => 'Working and weekend times', 'selected' => 'Selected days'][$rule['recurrence']] }}
-                · {{ $rule['timezone'] }} · Version {{ $s->version }}</p>
+                · {{ \App\Support\Clock::city($rule['timezone']) }} · Version {{ $s->version }}</p>
             <p>{{ ($rule['operation'] ?? '') === 'codex' ? 'Codex subscription request' : 'Warm-up notification' }}
                 @isset($rule['remaining_minutes']) · {{ $rule['remaining_minutes'] }} min estimated remaining at wake-up @endisset</p>
             @if (in_array($rule['recurrence'], ['selected', 'split']))
