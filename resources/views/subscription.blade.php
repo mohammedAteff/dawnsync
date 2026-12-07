@@ -2,7 +2,7 @@
     <div class="row">
         <h2 id="name-{{ $a->id }}">{{ $a->nickname }}</h2>
         <span @class(['status-pill','ok'=>$a->codex_profile && !$a->paused && !$a->sync_issue])>
-            {{ $a->paused ? 'Paused' : ($a->codex_profile ? ($a->sync_issue ? 'Check connection' : 'Connected') : 'Manual') }}
+            {{ $a->paused ? 'Paused' : ($a->codex_profile ? ($a->sync_issue === 'sign-in required' ? 'Reconnect' : ($a->sync_issue ? 'Usage delayed' : 'Connected')) : 'Manual') }}
         </span>
     </div>
     @if($a->codex_profile)
@@ -27,8 +27,6 @@
                     <button class="primary">Disconnect and sign in again</button>
                 </form>
             </details>
-        @elseif(in_array($a->usage_status,['refresh failed','limits unavailable']))
-            <p class="warn">Latest sync · {{ $a->usage_status }}. Retrying in five minutes.</p>
         @endif
         @include('usage')
         <form method="post" action="/accounts/{{ $a->id }}/subscription/automatic" class="row reset-option">@csrf

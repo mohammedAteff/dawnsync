@@ -3,7 +3,7 @@
 namespace App\Provider;
 
 use App\Models\User;
-use Illuminate\Support\Facades\{Cache, Crypt, DB, File};
+use Illuminate\Support\Facades\{Cache, Crypt, DB, File, Log};
 use App\Domains\Notifications\Outbox;
 use App\Scheduling\WarmUps;
 use Illuminate\Support\Str;
@@ -83,8 +83,16 @@ final class SubscriptionSync
                     [$identity,$limits] = $this->session->inspect($profile);
                 } catch (SignInRequired) {
                     $issue = 'sign-in required';
-                } catch (Throwable) {
-                    // Provider errors may contain account data. Only persist a safe status.
+                } catch (Throwable $error) {
+                    // Never log provider output, paths, command lines or exception messages.
+                    Log::notice('Usage inspection interrupted', ['reason'=>match (true) {
+                        $error instanceof \Symfony\Component\Process\Exception\ProcessTimedOutException => 'timeout',
+                        $error instanceof CodexStartupFailed, $error instanceof \Symfony\Component\Process\Exception\ProcessStartFailedException => 'startup',
+                        $error instanceof \JsonException => 'invalid_response',
+                        $error->getMessage() === 'Codex exited' => 'early_exit',
+                        $error->getMessage() === 'Codex request failed' => 'request_error',
+                        default => 'inspection_error',
+                    }]);
                 }
                 $auto = DB::transaction(function () use ($row,$profile,$identity,$limits,$issue) {
                     if (!User::whereKey($row->user_id)->where('suspended',false)->lockForUpdate()->first()) return;
@@ -106,10 +114,14 @@ final class SubscriptionSync
     {
         $account = DB::table('accounts')->find($id);
         $snapshot = UsageWindows::snapshot($id,$limits);
-        $issue = $snapshot ? null : ($identity ? 'limits unavailable' : $failure);
+        // Only a valid identity can clear a confirmed sign-in failure.
+        $auth = !$identity && ($failure === 'sign-in required' || $account->sync_issue === 'sign-in required');
+        $failures = $snapshot || $auth ? 0 : min(3, $account->usage_failures + 1);
+        $issue = $auth ? 'sign-in required' : ($failures >= 3 ? 'usage delayed' : null);
         $changes = [
-            'usage_due'=>$snapshot ? now()->startOfMinute()->addMinute() : now()->addMinutes(5),
-            'usage_status'=>$issue ?? 'current',
+            'usage_due'=>now()->startOfMinute()->addMinutes($issue ? 5 : 1),
+            'usage_status'=>$issue ?? ($snapshot ? 'current' : 'retrying'),
+            'usage_failures'=>$failures,
             'sync_issue'=>$issue,
         ];
         if ($identity) {
@@ -119,9 +131,16 @@ final class SubscriptionSync
         }
         DB::table('accounts')->where('id',$id)->update($changes);
         if ($issue && $issue !== $account->sync_issue && $account->codex_profile) {
-            $message = $issue === 'sign-in required' ? 'Reconnect ChatGPT in Accounts.' : 'Usage sync failed. Checking again in five minutes.';
-            Outbox::event(User::findOrFail($account->user_id),'attention',"$account->nickname · $message",
-                'sync-'.Str::uuid(),accountId:$id);
+            $prefix = $auth ? 'sync-auth-' : 'sync-delay-';
+            $recent = !$auth && DB::table('outbox')->where('account_id',$id)
+                ->where('event_key','like',$prefix.'%')->where('status','<>','cancelled')
+                ->where('available_at','>=',now()->subHour())->exists();
+            if (!$recent) {
+                $message = $auth ? 'Reconnect ChatGPT in Accounts.'
+                    : 'Usage has not updated after several checks. DawnSync will keep trying automatically.';
+                Outbox::event(User::findOrFail($account->user_id),'attention',"$account->nickname · $message",
+                    $prefix.Str::uuid(),accountId:$id);
+            }
         }
         if (!$snapshot) return false;
 

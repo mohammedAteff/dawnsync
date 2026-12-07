@@ -70,6 +70,11 @@ final class Outbox
                 $u = $binding ? User::whereKey($binding->user_id)->lockForUpdate()->first() : null;
                 $token = $binding ? Telegram::forBinding($binding) : null;
                 $valid = $token && $u && !$u->suspended && self::permitted($u,$binding,$row->category,$row->account_id);
+                if ($valid && preg_match('~^sync-(delay|auth)-~',$row->event_key,$match)) {
+                    $valid = DB::table('accounts')->where(['id'=>$row->account_id,'user_id'=>$u->id,
+                        'sync_issue'=>$match[1] === 'auth' ? 'sign-in required' : 'usage delayed'])
+                        ->whereNotNull('codex_profile')->where('paused',false)->exists();
+                }
                 if ($valid && preg_match('~^codex-(\d+)$~D',$row->event_key,$match)) {
                     $valid=DB::table('jobs as j')->join('accounts as a','a.id','=','j.account_id')
                         ->where(['j.id'=>$match[1],'a.user_id'=>$u->id])->exists();

@@ -253,7 +253,9 @@ final class Bot
             $usage = DB::table('usage_snapshots')->where('account_id',$accountId)->latest('observed_at')->latest('id')->first();
             if (!$usage) return 'Waiting for the first usage sync.';
             $lines = [($usage->source==='codex' ? 'Codex' : 'Manual').' · '.$local($usage->observed_at)];
-            if ($account->sync_issue) $lines[] = ucfirst($account->sync_issue).'. Check Accounts.';
+            if ($account->sync_issue === 'sign-in required') $lines[] = 'Reconnect ChatGPT in Accounts.';
+            elseif ($account->sync_issue) $lines[] = 'Usage is delayed. Showing the last reading.';
+            elseif ($account->usage_status === 'retrying') $lines[] = 'Waiting for the next automatic usage check.';
             if ($usage->credits !== null) $lines[] = "Credits · $usage->credits";
             foreach (['short','weekly'] as $prefix) {
                 $remaining = $usage->{$prefix.'_remaining'};

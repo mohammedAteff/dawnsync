@@ -119,7 +119,7 @@ final class Workspace
                     abort_unless($a->codex_profile && hash_equals(hash('sha256',$a->codex_profile),$r->string('enrollment')->toString()),409);
                     Subscription::queue($id,$a->user_id);
                 }
-                $q->update(['subscription_key'=>null,'auto_warmup'=>false,'sync_issue'=>null,'codex_profile'=>null,'codex_identity'=>null,'usage_due'=>null,'usage_status'=>null]);
+                $q->update(['subscription_key'=>null,'usage_failures'=>0,'auto_warmup'=>false,'sync_issue'=>null,'codex_profile'=>null,'codex_identity'=>null,'usage_due'=>null,'usage_status'=>null]);
                 DB::table('usage_snapshots')->where(['account_id'=>$id,'source'=>'codex'])->delete();
                 foreach (DB::table('schedules')->where(['user_id'=>$r->user()->id,'account_id'=>$id])->lockForUpdate()->get() as $plan) {
                     if ((json_decode($plan->rule,true)['operation']??'')==='codex' && !in_array($plan->status,['finished','cancelled'],true)) {

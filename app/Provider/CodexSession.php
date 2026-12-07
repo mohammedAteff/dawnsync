@@ -3,6 +3,8 @@
 namespace App\Provider;
 
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
+use Symfony\Component\Process\Exception\ProcessStartFailedException;
 use Symfony\Component\Process\InputStream;
 use RuntimeException;
 
@@ -12,6 +14,19 @@ class CodexSession
 
     /** A separate app-server process owns each profile's sign-in and token refresh. */
     public function inspect(string $profile, ?callable $showCode = null, ?callable $active = null): array
+    {
+        try {
+            return $this->readSession($profile, $showCode, $active);
+        } catch (ProcessStartFailedException | CodexStartupFailed $error) {
+            // Only retry startup, before any account request has been sent.
+            if ($showCode) throw $error;
+            Log::notice('Usage worker retrying startup', ['exit_code'=>$error->getCode()]);
+            usleep(750000);
+            return $this->readSession($profile, null, null);
+        }
+    }
+
+    private function readSession(string $profile, ?callable $showCode, ?callable $active): array
     {
         $dir = $this->client->directory($profile);
         if ($showCode) File::ensureDirectoryExists($dir, 0700);
@@ -31,7 +46,10 @@ class CodexSession
             $account = null;
             $check = 0;
             $refreshed = false;
-            while ($process->isRunning()) {
+            $initialized = false;
+            while (true) {
+                // A process can exit just after writing its final reply. Drain it before deciding it failed.
+                $running = $process->isRunning();
                 $process->checkTimeout();
                 if ($active && time() >= $check) {
                     if (!$active()) throw new RuntimeException('Cancelled');
@@ -60,6 +78,7 @@ class CodexSession
                     }
                     $result = $event['result'] ?? [];
                     if ($id === 1) {
+                        $initialized = true;
                         $send('initialized', null);
                         if ($showCode) $send('account/login/start', 2, ['type'=>'chatgptDeviceCode']);
                         else $send('account/read', 3, ['refreshToken'=>false]);
@@ -84,8 +103,10 @@ class CodexSession
                         return [$account, $result['rateLimitsByLimitId']['codex'] ?? $result['rateLimits'] ?? null];
                     }
                 }
+                if (!$running) break;
                 usleep(50000);
             }
+            if (!$initialized) throw new CodexStartupFailed('Codex startup failed', (int)$process->getExitCode());
             throw new RuntimeException('Codex exited');
         } finally {
             $input->close();

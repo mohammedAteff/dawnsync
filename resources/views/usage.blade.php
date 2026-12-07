@@ -1,7 +1,13 @@
 <div class="line" @if($account->codex_profile && !$account->paused) data-usage-account="{{ $account->id }}" @endif>
     <h3>Usage</h3>
-    @if ($account->codex_profile && $account->sync_issue && !isset($card))
-        <p class="warn">{{ ucfirst($account->sync_issue) }}. Check the subscription in Accounts.</p>
+    @if ($account->codex_profile && !$account->paused)
+        @if ($account->sync_issue === 'sign-in required')
+            @unless(isset($card))<p class="warn">Reconnect ChatGPT in Accounts.</p>@endunless
+        @elseif ($account->sync_issue)
+            <p class="warn">Usage is delayed. DawnSync will keep checking automatically.</p>
+        @elseif ($account->usage_status === 'retrying')
+            <p class="meta">Waiting for the next automatic usage check.</p>
+        @endif
     @endif
     @if ($usage)
         <p class="meta">{{ match($usage->source) { 'codex'=>'Synced from Codex','demo'=>'Demo fixture',default=>'Entered manually' } }} ·

@@ -9,10 +9,12 @@ run() {
 }
 run schedule:run &
 tick=$!
-run dawn:usage &
-usage=$!
 run dawn:signin &
 signin=$!
+# Avoid competing with the scheduler and sign-in worker during startup.
+sleep 5
+run dawn:usage &
+usage=$!
 result=0
 for pid in "$tick" "$usage" "$signin"; do
     wait "$pid" || result=1
